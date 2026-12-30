@@ -773,12 +773,12 @@ Deno.test("background.js handles async messages safely and always invokes sendRe
 Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ without mutating input", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "GravatarV2: Real-time Video Avatar",
-    short_name: "GravatarV2",
+    name: "Shader Avatar: Real-time Video Avatar",
+    short_name: "ShaderAvatar",
     description:
       "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
     version: "1.0.3",
-    action: { default_title: "GravatarV2" },
+    action: { default_title: "Shader Avatar" },
     version_name: "1.0.3",
     minimum_chrome_version: "111",
     permissions: ["storage"],
@@ -830,7 +830,7 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(firefox.optional_host_permissions, chromeManifest.optional_host_permissions);
   assert.equal(firefox.content_scripts.find((c) => c.world === "MAIN")?.js[0], "page-bridge.js");
   assert.equal(firefox.name, chromeManifest.name);
-  assert.equal(firefox.name, "GravatarV2: Real-time Video Avatar");
+  assert.equal(firefox.name, "Shader Avatar: Real-time Video Avatar");
   assert.equal(firefox.description, chromeManifest.description);
   assert.ok(firefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
   assert.throws(
@@ -863,9 +863,9 @@ Deno.test("auditExtensionForFirefox passes on built output and rejects manifest/
   const relFiles = releaseManifest.entries.map((e) => e.path);
   const audited = await auditExtensionForFirefox(relFiles);
   assert.equal(audited.manifest_version, 3);
-  assert.equal(audited.name, "GravatarV2: Real-time Video Avatar");
-  assert.equal(audited.short_name, "GravatarV2");
-  assert.equal(audited.action?.default_title, "GravatarV2");
+  assert.equal(audited.name, "Shader Avatar: Real-time Video Avatar");
+  assert.equal(audited.short_name, "ShaderAvatar");
+  assert.equal(audited.action?.default_title, "Shader Avatar");
   assert.ok(
     audited.description.length <= 132,
     `audited.description exceeds 132 chars (${audited.description.length})`,

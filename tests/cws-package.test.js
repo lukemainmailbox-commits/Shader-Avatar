@@ -108,9 +108,9 @@ Deno.test("extension/ passes automated Chrome Web Store security & MV3 policy au
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.version, "1.0.3");
   assert.equal(manifest.version_name, "1.0.3");
-  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
-  assert.equal(manifest.short_name, "GravatarV2");
-  assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.equal(manifest.name, "Shader Avatar: Real-time Video Avatar");
+  assert.equal(manifest.short_name, "ShaderAvatar");
+  assert.equal(manifest.action?.default_title, "Shader Avatar");
   assert.ok(
     manifest.description.length <= 132,
     `manifest.description exceeds 132 chars (${manifest.description.length})`,
@@ -161,7 +161,8 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   const privacyHtml = await Deno.readTextFile(new URL("store/privacy-policy.html", ROOT));
   const listingMd = await Deno.readTextFile(new URL("store/STORE_LISTING.md", ROOT));
 
-  assert.match(privacyMd, /GravatarV2/);
+  assert.match(privacyMd, /Shader Avatar/);
+  assert.equal(/gravatar/i.test(privacyMd), false);
   assert.match(privacyMd, /Limited Use/i);
   assert.match(privacyMd, /chrome\.storage\.sync/);
   assert.match(privacyMd, /activeTab/);
@@ -169,9 +170,11 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(privacyMd, /meet\.google\.com/);
   assert.match(privacyMd, /Custom Call Sites/i);
   assert.match(privacyHtml, /<html\s+lang="en"/);
-  assert.match(privacyHtml, /GravatarV2/);
+  assert.match(privacyHtml, /Shader Avatar/);
+  assert.equal(/gravatar/i.test(privacyHtml), false);
   assert.match(privacyHtml, /Zero Data Collection/i);
-  assert.ok(listingMd.includes("GravatarV2: Real-time Video Avatar"));
+  assert.ok(listingMd.includes("Shader Avatar: Real-time Video Avatar"));
+  assert.equal(/gravatar/i.test(listingMd), false);
   assert.match(listingMd, /Google Meet/i);
   assert.match(listingMd, /Zoom/i);
   assert.match(listingMd, /Slack/i);
@@ -181,7 +184,7 @@ Deno.test("store/ documentation includes privacy policy and CWS submission guide
   assert.match(listingMd, /scripting/);
   assert.match(listingMd, /meet\.google\.com/);
   assert.match(listingMd, /Custom Call Sites/i);
-  assert.ok(listingMd.includes('("GravatarV2")'));
+  assert.ok(listingMd.includes('("Shader Avatar")'));
   assert.match(listingMd, /Single Purpose Statement/i);
   assert.match(listingMd, /Reviewer Verification Instructions/i);
   assert.match(listingMd, /dist\/cws\/shader-avatar-cws-v1\.0\.3\.zip/);

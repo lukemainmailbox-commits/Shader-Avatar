@@ -28,4 +28,4 @@
 - [ ] Documentation updated if behavior, controls, or build steps changed
 
 By submitting this pull request, I confirm my contribution is made under the
-[MIT License](https://github.com/lukemainmailbox-commits/GravatarV2/blob/main/LICENSE).
+[MIT License](https://github.com/lukemainmailbox-commits/Shader-Avatar/blob/main/LICENSE).

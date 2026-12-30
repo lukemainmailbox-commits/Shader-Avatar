@@ -17,7 +17,7 @@ Please do **not** report security vulnerabilities through public GitHub issues, 
 
 Instead, report vulnerabilities privately using **GitHub Security Advisories** (Private Vulnerability Reporting):
 
-- [Submit a private security advisory](https://github.com/lukemainmailbox-commits/GravatarV2/security/advisories/new)
+- [Submit a private security advisory](https://github.com/lukemainmailbox-commits/Shader-Avatar/security/advisories/new)
 
 When reporting a vulnerability, please include as much of the following as possible:
 

@@ -60,9 +60,9 @@ appointed representative at an online or offline event.
 
 Instances of abusive, harassing, or otherwise unacceptable behavior may be
 reported privately to the repository maintainers via
-[GitHub private reporting](https://github.com/lukemainmailbox-commits/GravatarV2/security/advisories/new)
+[GitHub private reporting](https://github.com/lukemainmailbox-commits/Shader-Avatar/security/advisories/new)
 or by contacting the maintainers through the repository on GitHub at
-[https://github.com/lukemainmailbox-commits/GravatarV2](https://github.com/lukemainmailbox-commits/GravatarV2).
+[https://github.com/lukemainmailbox-commits/Shader-Avatar](https://github.com/lukemainmailbox-commits/Shader-Avatar).
 
 All complaints will be reviewed and investigated promptly and fairly.
 
