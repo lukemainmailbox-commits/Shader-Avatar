@@ -298,6 +298,59 @@ Deno.test("renderInstallCards handles unknown browser target and missing DOM con
   );
 });
 
+Deno.test("renderInstallCards with default STORE_LISTINGS renders live Firefox AMO CTA without Coming Soon badge", () => {
+  const container = createMockElement("div", { id: "install-cards" });
+  const heroCta = createMockElement("a", { id: "hero-install-cta" });
+  const documentObj = {
+    createElement: (tag) => createMockElement(tag),
+  };
+
+  const result = renderInstallCards({
+    container,
+    heroCta,
+    documentObj,
+    navigatorObj: {
+      userAgent:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 14.5; rv:140.0) Gecko/20100101 Firefox/140.0",
+    },
+  });
+
+  assert.equal(result.target, "firefox");
+  assert.equal(result.rendered, true);
+
+  const firefoxCard = container.children.find(
+    (card) => card.getAttribute("data-store-id") === "firefox",
+  );
+  assert.ok(firefoxCard);
+  assert.equal(firefoxCard.getAttribute("data-recommended"), "true");
+  assert.doesNotMatch(collectText(firefoxCard), /Coming Soon/i);
+  assert.equal(
+    findAll(firefoxCard, (n) => n.classList.contains("badge-soon")).length,
+    0,
+  );
+  assert.match(collectText(firefoxCard), /Available/i);
+
+  const firefoxLink = findAll(firefoxCard, (n) => n.tagName === "A")[0];
+  assert.equal(firefoxLink.href, "https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/");
+  assert.equal(firefoxLink.target, "_blank");
+  assert.equal(firefoxLink.rel, "noopener noreferrer");
+  assert.equal(firefoxLink.textContent, "Install on Firefox Add-ons (AMO)");
+
+  assert.equal(heroCta.href, "https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/");
+  assert.equal(heroCta.target, "_blank");
+  assert.equal(heroCta.rel, "noopener noreferrer");
+  assert.equal(heroCta.textContent, "Install for Firefox Add-ons (AMO)");
+
+  const safariCard = container.children.find(
+    (card) => card.getAttribute("data-store-id") === "safari",
+  );
+  assert.ok(safariCard);
+  assert.match(collectText(safariCard), /Coming Soon/i);
+  const safariLink = findAll(safariCard, (n) => n.tagName === "A")[0];
+  assert.equal(safariLink.href, "./docs.html#browsers");
+  assert.equal(safariLink.target, "");
+});
+
 Deno.test("wireSitePwaHeader updates badge, buttons, announcements, and click handlers cleanly", async () => {
   const offlineBadge = createMockElement("span", { id: "offline-badge" });
   offlineBadge.hidden = true;
