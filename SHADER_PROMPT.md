@@ -1,6 +1,6 @@
 # Shader Prompt Architecture (`src/llm/shader-prompt.js`)
 
-[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI generation in **GravatarV2 / Shader Avatar**. It guides a user's casual description through a three-step **Refine → Generate → Fix (Repair)** pipeline to produce a valid **WebGL2 GLSL ES 3.00** fragment shader.
+[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI generation in **Shader Avatar**. It guides a user's casual description through a three-step **Refine → Generate → Fix (Repair)** pipeline to produce a valid **WebGL2 GLSL ES 3.00** fragment shader.
 
 All three stages honor the user-selectable **Avatar Type** (`#custom-prompt-mode` in the PWA and extension popup, persisted in `AvatarSettings.custom.promptMode`):
 

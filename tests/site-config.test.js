@@ -13,7 +13,7 @@ Deno.test("site config exposes version, support URL, all 4 marketplaces, platfor
   assert.equal(SITE_VERSION, "1.0.0");
   assert.equal(
     SUPPORT_URL,
-    "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues",
+    "https://github.com/lukemainmailbox-commits/Shader-Avatar/issues",
   );
 
   assert.deepEqual(

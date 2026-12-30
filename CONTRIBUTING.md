@@ -18,8 +18,8 @@ By participating in this project, you agree to abide by the [Code of Conduct](./
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/lukemainmailbox-commits/GravatarV2.git
-   cd GravatarV2
+   git clone https://github.com/lukemainmailbox-commits/Shader-Avatar.git
+   cd Shader-Avatar
    ```
 2. **Enable the local pre-push hook (recommended):**
    ```bash
@@ -81,7 +81,7 @@ deno test --allow-read
 
 ## Submitting Issues & Pull Requests
 
-- Browse or file issues at [GitHub Issues](https://github.com/lukemainmailbox-commits/GravatarV2/issues) using the provided bug report and feature request templates.
+- Browse or file issues at [GitHub Issues](https://github.com/lukemainmailbox-commits/Shader-Avatar/issues) using the provided bug report and feature request templates.
 - Keep pull requests focused, small, and aligned with the codebase's existing style and conventions.
 - Fill out the pull request template checklist and describe how you verified your changes (browser, OS, and test commands run).
 - By submitting a pull request, you agree that your contributions will be licensed under the project's [MIT License](./LICENSE).
