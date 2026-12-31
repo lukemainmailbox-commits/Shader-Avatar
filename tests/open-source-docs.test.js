@@ -151,11 +151,21 @@ Deno.test("README, PUBLISHING, and site pages link to the MIT License and commun
     const html = await readText(page);
     const footerMatch = html.match(/<footer\b[\s\S]*?<\/footer>/);
     assert.ok(footerMatch, `${page} missing footer`);
+    const footer = footerMatch[0];
     assert.ok(
-      footerMatch[0].includes(
+      footer.includes(
         `<a href="${LICENSE_URL}" target="_blank" rel="noopener noreferrer">MIT License</a>`,
       ),
       `${page} footer must link to MIT License with rel="noopener noreferrer"`,
+    );
+    assert.equal(
+      /\bv\d+\.\d+\.\d+\b/i.test(footer),
+      false,
+      `${page} footer must not contain a hardcoded version number`,
+    );
+    assert.ok(
+      footer.includes("100% client-side") && /privacy-first|zero-telemetry/i.test(footer),
+      `${page} footer must state core product vision principles`,
     );
   }
 });
