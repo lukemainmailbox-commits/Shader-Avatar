@@ -1,14 +1,14 @@
 # Chrome Web Store Listing & Submission Guide
 
-Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.3.zip`.
+Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.4.zip`.
 
 ---
 
 ## 1. Store Listing Tab
 
-- **Item Name** *(34 / 45 chars — fits Chrome Web Store, Firefox AMO, and Safari)*:
+- **Item Name** *(37 / 45 chars — fits Chrome Web Store, Firefox AMO, and Safari)*:
   ```text
-  GravatarV2: Real-time Video Avatar
+  Shader Avatar: Real-time Video Avatar
   ```
 - **Summary / Short Description** *(129 / 132 chars — matches `manifest.json`)*:
   ```text
@@ -21,7 +21,7 @@ Copy and paste the fields below directly into the **Chrome Web Store Developer D
 ```text
 Turn any browser-based voice or video call into a personal, privacy-first GLSL visual presence.
 
-GravatarV2: Real-time Video Avatar renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—working seamlessly with Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible call platforms with no OS drivers, virtual webcam installs, or cloud servers required.
+Shader Avatar: Real-time Video Avatar renders real-time WebGL2 (GLSL ES 3.00) fragment shaders directly into your outgoing WebRTC camera and microphone streams—working seamlessly with Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible call platforms with no OS drivers, virtual webcam installs, or cloud servers required.
 
 FOUR AUDIO-REACTIVE AVATARS
 • Voice Orb: A calm, studio-lit 3D liquid glass sphere tuned for human speech frequencies. Smoothly illuminates as you speak and dims into a serene standby glow during silence. Includes 4 studio palettes (Studio Azure, Aurora Silk, Warm Amber, Iridescent Pearl) plus Fluidity and Glow controls.
@@ -92,7 +92,7 @@ Renders a local, audio-reactive WebGL2 shader avatar (Voice Orb, Singularity, So
 Include these instructions in the **Testing Instructions** field on the Privacy / Submission tab so reviewers can verify behavior in under 2 minutes:
 
 ```text
-1. Install the extension and click the toolbar icon ("GravatarV2") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
+1. Install the extension and click the toolbar icon ("Shader Avatar") to view the live WebGL2 Voice Orb preview. Switch between "Singularity", "Sonic Horizon" (including Midnight Moon (Night)), and "Custom", and adjust Speed/Peaks/Spin/Gravity/Palette sliders.
 2. Open a built-in HTTPS WebRTC call or test page such as https://webrtc.github.io/samples/src/content/getusermedia/gum/ (or join a Google Meet / Jitsi Meet preview). On any unlisted HTTPS site, open the popup and click "Enable on <host>" followed by "Reload Tab" to verify persistent on-demand activation.
 3. Click "Open camera" on the test page:
    - In default "Replace Default Camera" mode, the page receives the live WebGL2 Voice Orb video stream directly without requiring a physical webcam.
@@ -107,6 +107,6 @@ Include these instructions in the **Testing Instructions** field on the Privacy 
 
 | Dashboard Field | File in Repository | Specification |
 | --- | --- | --- |
-| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.3.zip` | MV3 root `manifest.json`, policy-audited |
+| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.4.zip` | MV3 root `manifest.json`, policy-audited |
 | **Store Icon** | `store/assets/store-icon-128x128.png` | `128×128` PNG (96×96 artwork + 16px safe padding) |
 | **Privacy Policy** | `store/privacy-policy.html` (host over HTTPS) | Zero data collection, MV3 Limited Use compliant |

@@ -21,7 +21,7 @@ Examples:
   ./build-pwa.sh
   ./build-pwa.sh --serve
   ./build-pwa.sh --serve --port 4173
-  ./build-pwa.sh --serve --subpath Shader-Avatar-Manager
+  ./build-pwa.sh --serve --subpath Shader-Avatar
 EOF
 }
 

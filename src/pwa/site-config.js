@@ -8,8 +8,7 @@ export const SITE_VERSION = "1.0.0";
  * Public issue tracker URL linked from support and feedback UI.
  * @type {string}
  */
-export const SUPPORT_URL =
-  "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues";
+export const SUPPORT_URL = "https://github.com/lukemainmailbox-commits/Shader-Avatar/issues";
 
 /**
  * Supported browser store targets detected from a user-agent string.
@@ -69,8 +68,7 @@ export const STORE_LISTINGS = Object.freeze([
     browsers: "Chrome, Brave, Arc, Opera, Vivaldi",
     status: "live",
     price: "Free",
-    url:
-      "https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak",
+    url: "https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak",
     minVersion: "Chrome 111+",
     installHint:
       "Install free from the Chrome Web Store for Chrome, Brave, Arc, Opera, and Vivaldi.",
@@ -79,9 +77,9 @@ export const STORE_LISTINGS = Object.freeze([
     id: "firefox",
     name: "Firefox Add-ons (AMO)",
     browsers: "Firefox",
-    status: "coming-soon",
+    status: "live",
     price: "Free",
-    url: "",
+    url: "https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/",
     minVersion: "Firefox 140+",
     installHint: "Install free from Firefox Add-ons (AMO) for Firefox 140+.",
   }),

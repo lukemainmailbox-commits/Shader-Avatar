@@ -1,15 +1,15 @@
-# GravatarV2
+# Shader Avatar
 
 **Open-source, privacy-first audio-reactive WebGL2 avatars for browser calls.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-v1.0.3-4285F4.svg)](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-v1.0.4-4285F4.svg)](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)
 
-**GravatarV2** is an open-source (MIT) browser extension (**GravatarV2: Real-time Video Avatar**) that replaces or augments your webcam in web-based voice and video calls with real-time, audio-reactive **WebGL2 (GLSL ES 3.00)** avatars—no OS virtual camera drivers, no accounts, and no cloud servers. It ships alongside **Shader Avatar**, the companion zero-build offline Progressive Web App (PWA) and live sandbox that shares the same rendering, audio, camera, and custom-shader engine.
+**Shader Avatar** is an open-source (MIT) browser extension (**Shader Avatar: Real-time Video Avatar**) that replaces or augments your webcam in web-based voice and video calls with real-time, audio-reactive **WebGL2 (GLSL ES 3.00)** avatars—no OS virtual camera drivers, no accounts, and no cloud servers. It ships alongside a companion zero-build offline Progressive Web App (PWA) and live sandbox that share the same rendering, audio, camera, and custom-shader engine.
 
 ---
 
-## Why GravatarV2
+## Why Shader Avatar
 
 - **100% client-side & zero telemetry:** WebGL2 rendering, FFT/waveform analysis, camera compositing, and privacy blurring run entirely on your device. Built-in avatar modes make zero network requests.
 - **Privacy by default:** Microphone and camera inputs start **off**. When the optional camera layer is enabled, hardware-enforced **Privacy Blur** runs before any shader can read webcam pixels, and turning off the camera immediately stops the hardware track.
@@ -22,7 +22,7 @@
 
 ## Avatar Modes
 
-All four modes run inside both the **GravatarV2** browser extension and the **Shader Avatar** offline web app:
+All four modes run inside both the **Shader Avatar** browser extension and the companion offline web app:
 
 | Key | Hash | Mode | Description & Audio Reactivity | Controls |
 | --- | --- | --- | --- | --- |
@@ -35,10 +35,10 @@ All four modes run inside both the **GravatarV2** browser extension and the **Sh
 
 ## Browser Extension (Flagship Product)
 
-The **GravatarV2: Real-time Video Avatar** Manifest V3 extension (`extension/`) streams any of the four avatar modes directly into outgoing WebRTC video and audio calls:
+The **Shader Avatar: Real-time Video Avatar** Manifest V3 extension (`extension/`) streams any of the four avatar modes directly into outgoing WebRTC video and audio calls:
 
-- **Chrome / Edge / Brave / Arc / Opera / Vivaldi:** **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/gravatar-v2-—-audio-react/bhkblfdaedmephdohehdgcbldjmdihak)** (`v1.0.3`; initial launch December 25, 2026).
-- **Firefox `140+`:** AMO-audited MV3 `.xpi` package (`v1.0.0`) built into `dist/firefox/`.
+- **Chrome / Edge / Brave / Arc / Opera / Vivaldi:** **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)** (`v1.0.4`; initial launch December 25, 2026).
+- **Firefox `140+`:** AMO-audited MV3 `.xpi` package (`v1.0.1`) built into `dist/firefox/`.
 - **Safari `16.4+` / `18+`:** macOS/iOS Web Extension bundle and Xcode project generated in `dist/safari/` and `safari/`.
 
 ### Call Modes, Controls & Permissions
@@ -97,7 +97,7 @@ Because the app uses native browser ES modules (`<script type="module">`), openi
 
 # Optional: choose a different port or preview a GitHub Pages subpath
 ./run.sh 4173
-./build-pwa.sh --serve --subpath Shader-Avatar-Manager
+./build-pwa.sh --serve --subpath Shader-Avatar
 ```
 
 Open **http://localhost:8123/** (or jump straight to a mode via `#horizon`, `#singularity`, `#voice`, or `#custom`). Audio and camera inputs start **off**—click **Mic / Input**, **Device / Tab**, or **Camera** to grant permissions on demand. Press `Ctrl + C` to stop the server.
@@ -152,8 +152,8 @@ Requires [Deno](https://deno.com/) (zero external dependencies). Generated build
 
 Individual Deno packaging scripts:
 - `deno run --allow-read --allow-write scripts/build-extension.js` — bundles `extension/page-bridge.js`, syncs `extension/lib/`, and generates icons.
-- `deno run --allow-read --allow-write scripts/package-cws.js` — runs `auditExtensionForCws`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), and outputs `dist/cws/shader-avatar-cws-v1.0.3.zip`.
-- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.0.xpi`.
+- `deno run --allow-read --allow-write scripts/package-cws.js` — runs `auditExtensionForCws`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), and outputs `dist/cws/shader-avatar-cws-v1.0.4.zip`.
+- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
 - `deno run --allow-read --allow-write --allow-run scripts/build-safari.js` — generates `dist/safari/web-extension/` and the macOS/iOS Xcode project in `safari/Shader Avatar/` (pass `--no-xcode` to skip `xcrun safari-web-extension-converter`).
 
 GitHub Pages deployment is automated via [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) on push to `main` (or manual `workflow_dispatch`); pull requests build, audit, and test without deploying.

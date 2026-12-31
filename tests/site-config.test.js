@@ -13,7 +13,7 @@ Deno.test("site config exposes version, support URL, all 4 marketplaces, platfor
   assert.equal(SITE_VERSION, "1.0.0");
   assert.equal(
     SUPPORT_URL,
-    "https://github.com/lukemainmailbox-commits/Shader-Avatar-Manager/issues",
+    "https://github.com/lukemainmailbox-commits/Shader-Avatar/issues",
   );
 
   assert.deepEqual(
@@ -165,4 +165,29 @@ Deno.test("resolveStoreAction returns live HTTPS action or safe local-install fa
 
   assert.equal(resolveStoreAction(null).href, "./docs.html#browsers");
   assert.equal(resolveStoreAction(undefined).badge, "Coming Soon");
+});
+
+Deno.test("configured Firefox store listing is live and points to AMO", () => {
+  const firefox = STORE_LISTINGS.find((entry) => entry.id === "firefox");
+  assert.ok(firefox);
+  assert.equal(firefox.status, "live");
+  assert.equal(firefox.url, "https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/");
+
+  assert.deepEqual(resolveStoreAction(firefox), {
+    href: "https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/",
+    external: true,
+    badge: null,
+    label: "Install on Firefox Add-ons (AMO)",
+  });
+
+  for (
+    const badUrl of ["", "http://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/"]
+  ) {
+    assert.deepEqual(resolveStoreAction({ ...firefox, url: badUrl }), {
+      href: "./docs.html#browsers",
+      external: false,
+      badge: "Coming Soon",
+      label: "Browser setup guide",
+    });
+  }
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 
 const ROOT_URL = new URL("../", import.meta.url);
-const REPO_URL = "https://github.com/lukemainmailbox-commits/GravatarV2";
+const REPO_URL = "https://github.com/lukemainmailbox-commits/Shader-Avatar";
 const ADVISORY_URL = `${REPO_URL}/security/advisories/new`;
 const LICENSE_URL = `${REPO_URL}/blob/main/LICENSE`;
 
@@ -23,6 +23,7 @@ const FORBIDDEN_PATTERNS = [
   /\bTODO\b/,
   /<your-email>/i,
   /example@example\.com/i,
+  /gravatarv2/i,
 ];
 
 async function readText(relPath) {

@@ -12,15 +12,15 @@ async function readText(relPath) {
 Deno.test("extension/manifest.json defines valid MV3 CWS metadata, dual-world HTTPS content scripts, and storage permission", async () => {
   const manifest = JSON.parse(await readText("extension/manifest.json"));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, "1.0.3");
-  assert.equal(manifest.version_name, "1.0.3");
-  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
-  assert.equal(manifest.short_name, "GravatarV2");
+  assert.equal(manifest.version, "1.0.4");
+  assert.equal(manifest.version_name, "1.0.4");
+  assert.equal(manifest.name, "Shader Avatar: Real-time Video Avatar");
+  assert.equal(manifest.short_name, "ShaderAvatar");
   assert.ok(
     manifest.short_name.length <= 12,
     `manifest.short_name exceeds 12 chars (${manifest.short_name.length})`,
   );
-  assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.equal(manifest.action?.default_title, "Shader Avatar");
   assert.ok(
     manifest.name.length <= FIREFOX_MAX_NAME_LENGTH,
     `manifest.name exceeds Firefox AMO limit of ${FIREFOX_MAX_NAME_LENGTH} chars (${manifest.name.length})`,

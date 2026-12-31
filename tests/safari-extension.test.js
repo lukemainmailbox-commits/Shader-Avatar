@@ -17,14 +17,14 @@ async function sha256Hex(bytes) {
 Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ settings, Retina icons, and web_accessible_resources", () => {
   const chromeManifest = {
     manifest_version: 3,
-    name: "GravatarV2: Real-time Video Avatar",
-    short_name: "GravatarV2",
+    name: "Shader Avatar: Real-time Video Avatar",
+    short_name: "ShaderAvatar",
     description:
       "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
-    version: "1.0.3",
-    version_name: "1.0.3",
+    version: "1.0.4",
+    version_name: "1.0.4",
     minimum_chrome_version: "111",
-    action: { default_title: "GravatarV2" },
+    action: { default_title: "Shader Avatar" },
     icons: { "16": "icons/icon-16.png", "128": "icons/icon-128.png" },
   };
   const snapshot = structuredClone(chromeManifest);
@@ -68,9 +68,9 @@ Deno.test("dist/safari/web-extension/ and release-manifest.json are complete and
   assert.equal(releaseManifest.version, "1.0.0");
   assert.equal(manifest.version, "1.0.0");
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.name, "GravatarV2: Real-time Video Avatar");
-  assert.equal(manifest.short_name, "GravatarV2");
-  assert.equal(manifest.action?.default_title, "GravatarV2");
+  assert.equal(manifest.name, "Shader Avatar: Real-time Video Avatar");
+  assert.equal(manifest.short_name, "ShaderAvatar");
+  assert.equal(manifest.action?.default_title, "Shader Avatar");
   assert.ok(
     manifest.description.length <= 132,
     `manifest.description exceeds 132 chars (${manifest.description.length})`,
