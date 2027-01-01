@@ -32,11 +32,11 @@ By participating in this project, you agree to abide by the [Code of Conduct](./
    # or build and serve dist/pwa/ on http://localhost:8123:
    ./build-pwa.sh --serve
    ```
-4. **Build all targets (PWA + Chrome, Firefox, and Safari extensions):**
+4. **Build cross-platform targets (PWA + Chrome/CWS and Firefox extensions):**
    ```bash
    ./build.sh
    ```
-   You can also build individual targets with `./build-pwa.sh` or `./build-extension.sh`.
+   You can also build individual targets with `./build-pwa.sh` or `./build-extension.sh`. For Safari (macOS + Xcode), run `./build-safari.sh`.
 
 ---
 

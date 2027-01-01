@@ -138,16 +138,20 @@ Requires [Deno](https://deno.com/) (zero external dependencies). Generated build
 ### Build & Packaging
 
 ```bash
-# Build offline PWA and all extension targets (Chrome, Firefox, Safari)
+# Build offline PWA and cross-platform extension targets (Chrome, Firefox; excludes Safari)
 ./build.sh
 
 # Build offline PWA bundle only (stamps SHA-256 CACHE_VERSION into dist/pwa/sw.js,
 # keeping tracked src/pwa/sw.js clean, and verifies with auditPagesBundle())
 ./build-pwa.sh
 
-# Build browser extensions
-./build-extension.sh            # cws, firefox, and safari
+# Build browser extensions (Chrome/CWS and Firefox)
+./build-extension.sh            # cws and firefox
 ./build-extension.sh extension  # unpacked extension/ only
+
+# Build Safari Web Extension (and macOS/iOS Xcode project on macOS)
+./build-safari.sh               # dist/safari/ + safari/Shader Avatar/ Xcode project
+./build-safari.sh --no-xcode    # dist/safari/ bundle only (cross-platform)
 ```
 
 Individual Deno packaging scripts:
@@ -209,7 +213,7 @@ Delete-only pushes (all-zero local OIDs) skip the checks automatically.
 │   ├── PULL_REQUEST_TEMPLATE.md         # Pull request checklist template
 │   └── workflows/
 │       ├── deploy-pages.yml             # Automated GitHub Pages build, audit, test & deploy workflow
-│       └── pr-checks.yml                # macOS PR checks (fmt, lint, build, deno check, deno test)
+│       └── pr-checks.yml                # Ubuntu PR checks (fmt, lint, build, deno check, deno test)
 ├── deno.json                            # Shared Deno lint and formatting configuration
 ├── LICENSE                              # MIT License
 ├── CONTRIBUTING.md                      # Local setup, quality gates & contributor guide
@@ -219,7 +223,7 @@ Delete-only pushes (all-zero local OIDs) skip the checks automatically.
 ├── PRODUCT_VISION.md                    # Product vision, architecture & engineering invariants
 ├── PUBLISHING.md                        # Marketplace publishing guide (CWS, AMO, Safari, Edge)
 ├── SHADER_PROMPT.md                     # Refine, Generate & Fix summary of src/llm/shader-prompt.js
-├── build.sh / build-pwa.sh / build-extension.sh / run.sh
+├── build.sh / build-pwa.sh / build-extension.sh / build-safari.sh / run.sh
 ├── format.sh / test.sh / setup-hooks.sh
 ├── src/
 │   ├── audio-analysis.js                # Hz-accurate band energy, RMS, smoothing, onset detection & texture packing
