@@ -11,7 +11,7 @@ export const AVATAR_SHADER_IDS = Object.freeze(["voice", "singularity", "horizon
 export const DEFAULT_HORIZON_CAMERA = Object.freeze({
   x: 0,
   y: 0,
-  altitude: 1.55,
+  altitude: 3.6,
 });
 
 /**
@@ -31,7 +31,7 @@ export const DEFAULT_CUSTOM_CAMERA = Object.freeze({
 export const DEFAULT_SINGULARITY_CAMERA = Object.freeze({
   yaw: 0.0,
   pitch: 0.21,
-  distance: 8.2,
+  distance: 15.0,
 });
 
 /**
@@ -41,7 +41,7 @@ export const DEFAULT_SINGULARITY_CAMERA = Object.freeze({
 export const DEFAULT_VOICE_CAMERA = Object.freeze({
   yaw: 0.0,
   pitch: 0.08,
-  distance: 3.35,
+  distance: 5.6,
 });
 
 /**

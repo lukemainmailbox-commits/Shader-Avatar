@@ -3,7 +3,11 @@ import {
   CAMERA_PREP_FRAGMENT_SHADER,
   DEFAULT_CUSTOM_CAMERA,
   DEFAULT_HORIZON_CAMERA,
+  DEFAULT_SINGULARITY_CAMERA,
+  DEFAULT_VOICE_CAMERA,
   HORIZON_FRAGMENT_SHADER,
+  SINGULARITY_FRAGMENT_SHADER,
+  VOICE_ORB_FRAGMENT_SHADER,
 } from "../src/shaders/avatar-shaders.js";
 import { createAvatarEngine } from "../src/avatar-engine.js";
 
@@ -936,17 +940,17 @@ Deno.test("Horizon program compiles, binds all 12 uHorizon uniforms, handles ste
   assert.ok(Math.abs(sprung[1]) < 0.2, `Expected y spring-back toward 0, got ${sprung[1]}`);
 
   // zoomBy clamps altitude to [0.75, 3.6]
-  engine.zoomBy(0.01);
-  for (let i = 0; i < 40; i++) engine.renderFrame(6200 + i * 50);
-  assert.ok(horizonProg.uniformValues.get("u_altitude") >= 0.75);
-  assert.ok(horizonProg.uniformValues.get("u_altitude") < 0.85);
-
   engine.zoomBy(100);
-  for (let i = 0; i < 40; i++) engine.renderFrame(8300 + i * 50);
+  for (let i = 0; i < 40; i++) engine.renderFrame(6200 + i * 50);
   assert.ok(horizonProg.uniformValues.get("u_altitude") <= 3.6);
   assert.ok(horizonProg.uniformValues.get("u_altitude") > 3.5);
 
-  // resetCamera restores DEFAULT_HORIZON_CAMERA
+  engine.zoomBy(0.01);
+  for (let i = 0; i < 40; i++) engine.renderFrame(8300 + i * 50);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") >= 0.75);
+  assert.ok(horizonProg.uniformValues.get("u_altitude") < 0.85);
+
+  // resetCamera restores DEFAULT_HORIZON_CAMERA from zoomed-in altitude
   engine.resetCamera();
   for (let i = 0; i < 40; i++) engine.renderFrame(10400 + i * 50);
   assert.ok(
@@ -1577,5 +1581,121 @@ void main() {
   engine.renderFrame(1033);
   assert.equal(engine.setCustomShader("").ok, true);
   engine.renderFrame(1066);
+  engine.dispose();
+});
+
+Deno.test("built-in shaders start at max zoom-out defaults, clamp zoom bounds, ignore invalid zoom factors, and reset cleanly while custom stays at 3.6", () => {
+  const customDistGlsl = `#version 300 es
+precision highp float;
+uniform float u_distance;
+out vec4 fragColor;
+void main() {
+  fragColor = vec4(u_distance, 0.0, 0.0, 1.0);
+}`;
+  const env = createFakeWebGL2Canvas({ respectDeclaredUniforms: true });
+  const engine = createAvatarEngine(/** @type {any} */ (env.canvas), {
+    initialSettings: { shader: "voice" },
+    initialCustomShader: customDistGlsl,
+    doc: null,
+  });
+
+  const voiceProg = env.createdPrograms.find((p) => p.fsSource === VOICE_ORB_FRAGMENT_SHADER);
+  const singProg = env.createdPrograms.find((p) => p.fsSource === SINGULARITY_FRAGMENT_SHADER);
+  const horizonProg = env.createdPrograms.find((p) => p.fsSource === HORIZON_FRAGMENT_SHADER);
+  const customProg = env.createdPrograms.find((p) => p.fsSource === customDistGlsl);
+  assert.ok(voiceProg && singProg && horizonProg && customProg);
+
+  const stepFrames = (startNow, count = 40) => {
+    for (let i = 0; i < count; i++) engine.renderFrame(startNow + i * 50);
+    return startNow + count * 50;
+  };
+
+  const builtinCases = [
+    {
+      shader: "voice",
+      prog: voiceProg,
+      uniform: "u_distance",
+      defaultVal: DEFAULT_VOICE_CAMERA.distance,
+      minVal: 2.3,
+      maxVal: 5.6,
+    },
+    {
+      shader: "singularity",
+      prog: singProg,
+      uniform: "u_distance",
+      defaultVal: DEFAULT_SINGULARITY_CAMERA.distance,
+      minVal: 4.2,
+      maxVal: 15.0,
+    },
+    {
+      shader: "horizon",
+      prog: horizonProg,
+      uniform: "u_altitude",
+      defaultVal: DEFAULT_HORIZON_CAMERA.altitude,
+      minVal: 0.75,
+      maxVal: 3.6,
+    },
+  ];
+
+  let now = 1000;
+  for (const c of builtinCases) {
+    engine.setSettings({ shader: c.shader });
+    engine.renderFrame(now);
+    now += 50;
+
+    // Starts at max zoomed-out default
+    assert.equal(c.prog.uniformValues.get(c.uniform), c.defaultVal);
+    assert.equal(c.defaultVal, c.maxVal);
+
+    // Invalid zoom factors leave default unchanged
+    for (const bad of [NaN, Infinity, -Infinity, 0, -1]) {
+      engine.zoomBy(bad);
+    }
+    now = stepFrames(now, 10);
+    assert.equal(c.prog.uniformValues.get(c.uniform), c.maxVal);
+
+    // Zooming out from default stays clamped at max
+    engine.zoomBy(1.5);
+    engine.zoomBy(100);
+    now = stepFrames(now);
+    assert.ok(c.prog.uniformValues.get(c.uniform) <= c.maxVal);
+    assert.ok(c.prog.uniformValues.get(c.uniform) > c.maxVal - 0.1);
+
+    // Zooming in reduces camera distance/altitude and clamps at min
+    engine.zoomBy(0.5);
+    now = stepFrames(now);
+    assert.ok(c.prog.uniformValues.get(c.uniform) < c.maxVal);
+
+    engine.zoomBy(0.01);
+    now = stepFrames(now);
+    assert.ok(c.prog.uniformValues.get(c.uniform) >= c.minVal);
+    assert.ok(c.prog.uniformValues.get(c.uniform) < c.minVal + 0.1);
+
+    // resetCamera() restores active shader back to max zoomed-out default
+    engine.resetCamera();
+    now = stepFrames(now);
+    assert.ok(Math.abs(c.prog.uniformValues.get(c.uniform) - c.maxVal) < 0.05);
+  }
+
+  // Zoom all built-in shaders in, then verify resetCamera(true) restores all of them
+  for (const c of builtinCases) {
+    engine.setSettings({ shader: c.shader });
+    engine.zoomBy(0.5);
+    now = stepFrames(now);
+    assert.ok(c.prog.uniformValues.get(c.uniform) < c.maxVal - 0.5);
+  }
+  engine.resetCamera(true);
+  for (const c of builtinCases) {
+    engine.setSettings({ shader: c.shader });
+    now = stepFrames(now);
+    assert.ok(Math.abs(c.prog.uniformValues.get(c.uniform) - c.maxVal) < 0.05);
+  }
+
+  // Custom camera default remains unchanged at 3.6
+  engine.setSettings({ shader: "custom" });
+  engine.renderFrame(now);
+  assert.equal(customProg.uniformValues.get("u_distance"), DEFAULT_CUSTOM_CAMERA.distance);
+  assert.equal(customProg.uniformValues.get("u_distance"), 3.6);
+
   engine.dispose();
 });

@@ -4,8 +4,11 @@ import {
   AVATAR_SHADER_META,
   CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_CAMERA,
   DEFAULT_CUSTOM_FRAGMENT_SHADER,
   DEFAULT_HORIZON_CAMERA,
+  DEFAULT_SINGULARITY_CAMERA,
+  DEFAULT_VOICE_CAMERA,
   HORIZON_FRAGMENT_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VERTEX_SHADER,
@@ -396,7 +399,7 @@ Deno.test("CAMERA_PREP_FRAGMENT_SHADER has valid GLSL ES 3.00 structure and requ
 
 Deno.test("Sonic Horizon shader metadata and camera defaults are exported from single source of truth", () => {
   assert.deepEqual(AVATAR_SHADER_IDS, ["voice", "singularity", "horizon", "custom"]);
-  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 1.55 });
+  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 3.6 });
   assert.equal(Object.isFrozen(DEFAULT_HORIZON_CAMERA), true);
 
   const meta = AVATAR_SHADER_META.horizon;
@@ -495,4 +498,18 @@ Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves 
     /customPanel\?\.setPromptMode\(next\.custom\.promptMode\)/,
     "applyImportedSettings must sync customPanel promptMode",
   );
+});
+
+Deno.test("all default camera constants are frozen and built-in shaders start maximally zoomed out", () => {
+  assert.deepEqual(DEFAULT_VOICE_CAMERA, { yaw: 0.0, pitch: 0.08, distance: 5.6 });
+  assert.equal(Object.isFrozen(DEFAULT_VOICE_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_SINGULARITY_CAMERA, { yaw: 0.0, pitch: 0.21, distance: 15.0 });
+  assert.equal(Object.isFrozen(DEFAULT_SINGULARITY_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 3.6 });
+  assert.equal(Object.isFrozen(DEFAULT_HORIZON_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_CUSTOM_CAMERA, { yaw: 0.0, pitch: 0.12, distance: 3.6 });
+  assert.equal(Object.isFrozen(DEFAULT_CUSTOM_CAMERA), true);
 });
