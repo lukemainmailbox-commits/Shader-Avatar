@@ -80,7 +80,6 @@ function createPanelEnv(overrides = {}) {
     promptEl: makeElement("custom-prompt", "textarea"),
     promptCountEl: makeElement("custom-prompt-count", "span"),
     presetsEl: makeElement("custom-presets", "div"),
-    promptModeEl: overrides.omitPromptModeEl ? null : makeElement("custom-prompt-mode", "select"),
     generateBtn: makeElement("custom-generate-btn", "button"),
     cancelBtn: makeElement("custom-cancel-btn", "button"),
     revertBtn: makeElement("custom-revert-btn", "button"),
@@ -130,8 +129,6 @@ function createPanelEnv(overrides = {}) {
     initialRecord: storedRecord,
     initialGenState: storedGen,
     initialLlmConfig: llmConfig,
-    initialPromptMode: overrides.initialPromptMode,
-    onPromptModeChange: overrides.onPromptModeChange,
     compileShader(src) {
       if (overrides.compileShader) {
         const res = overrides.compileShader(src);
@@ -719,6 +716,7 @@ Deno.test("bindLlmConfigForm renders endpoint-specific model dropdown safely, ha
   assert.equal(modelCustomRowEl.hidden, true);
   assert.equal(limitBannerEl.hidden, true);
   assert.match(usageEl.textContent, /Session requests:\s*0/);
+  assert.match(usageEl.textContent, /~3–6 requests with style detection, refinement & auto-repair/);
 
   // Selecting another preset updates modelEl, keeps custom row hidden, and emits onChange
   modelSelectEl.value = "gemini-3.8-flash";
@@ -1636,49 +1634,56 @@ Deno.test("createCustomShaderPanel treats sleeping as busy, guards double-click,
   }
 });
 
-Deno.test("createDirectLlmRunner forwards promptMode on generate, auto-repair retries, and explicit repair", async () => {
+Deno.test("createDirectLlmRunner omits promptMode for Stage 0, forwards classifying, reuses inferred promptMode on retry, and forwards repair promptMode", async () => {
   const validGlsl =
     "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
   const calls = [];
+  const stages = [];
   const runner = createDirectLlmRunner({
     getConfig: () => ({ provider: "openai", apiKey: "sk-test" }),
     async generateShaderFn(params) {
       calls.push(params);
-      if (params.repairContext) {
-        return { ok: true, glsl: validGlsl, rawText: validGlsl };
-      }
-      if (calls.length === 1) {
+      if (calls.length === 1 && !params.repairContext) {
+        if (params.promptMode === undefined) {
+          params.onStageChange?.("classifying");
+        }
         return {
           ok: false,
           code: "INVALID_GLSL",
           error: "Missing fragColor",
           rawGlsl: "#version 300 es\nvoid main(){}",
+          promptMode: params.promptMode ?? "scene",
+          refinedPrompt: "Canyon brief",
         };
       }
-      return { ok: true, glsl: validGlsl, rawText: validGlsl };
+      return {
+        ok: true,
+        glsl: validGlsl,
+        rawText: validGlsl,
+        promptMode: params.promptMode ?? "character",
+      };
     },
   });
 
-  // Explicit "character" with INVALID_GLSL retry forwards "character" to both calls
-  const resCharacter = await runner.generate({ prompt: "Fox", promptMode: "character" });
-  assert.equal(resCharacter.ok, true);
+  // Omitted promptMode leaves params.promptMode undefined for Stage 0, then reuses inferred "scene" on retry
+  const resInferred = await runner.generate({
+    prompt: "Synthwave canyon",
+    onStageChange: (stage) => stages.push(stage),
+  });
+  assert.equal(resInferred.ok, true);
+  assert.equal(resInferred.promptMode, "scene");
+  assert.deepEqual(stages, ["classifying"]);
   assert.equal(calls.length, 2);
-  assert.equal(calls[0].promptMode, "character");
-  assert.equal(calls[1].promptMode, "character");
-  assert.equal(calls[1].repairContext.attempt, 1);
-
-  // Explicit "scene" with INVALID_GLSL retry forwards "scene" to both calls
-  calls.length = 0;
-  const resScene = await runner.generate({ prompt: "Synthwave canyon", promptMode: "scene" });
-  assert.equal(resScene.ok, true);
-  assert.equal(calls.length, 2);
-  assert.equal(calls[0].promptMode, "scene");
+  assert.equal(calls[0].promptMode, undefined);
   assert.equal(calls[1].promptMode, "scene");
   assert.equal(calls[1].repairContext.attempt, 1);
 
-  // Omitted or legacy promptMode defaults to "character"
+  // Explicit promptMode is forwarded cleanly to both calls
   calls.length = 0;
-  await runner.generate({ prompt: "Fox" });
+  const resExplicit = await runner.generate({ prompt: "Fox", promptMode: "character" });
+  assert.equal(resExplicit.ok, true);
+  assert.equal(resExplicit.promptMode, "character");
+  assert.equal(calls.length, 2);
   assert.equal(calls[0].promptMode, "character");
   assert.equal(calls[1].promptMode, "character");
 
@@ -1706,14 +1711,20 @@ Deno.test("createDirectLlmRunner forwards promptMode on generate, auto-repair re
   }
 });
 
-Deno.test("createCustomShaderPanel manages promptModeEl binding, busy locking, forwarding, and sanitization", async () => {
+Deno.test("createCustomShaderPanel renders classifying state, omits promptMode from requestGenerate, propagates inferred promptMode, and guards double-click/cancel/reopen", async () => {
   const generateCalls = [];
   const repairCalls = [];
-  const modeChanges = [];
   let failNextCompile = false;
+  let cancelCalls = 0;
   const env = createPanelEnv({
-    initialPromptMode: "scene",
-    onPromptModeChange: (mode) => modeChanges.push(mode),
+    initialGenState: {
+      status: "classifying",
+      requestId: "req-cls-1",
+      attempt: 1,
+      error: "",
+      candidateGlsl: "",
+      prompt: "Synthwave canyon",
+    },
     compileShader: () => {
       if (failNextCompile) {
         failNextCompile = false;
@@ -1723,106 +1734,86 @@ Deno.test("createCustomShaderPanel manages promptModeEl binding, busy locking, f
     },
     requestGenerate: async (params) => {
       generateCalls.push(params);
-      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER };
+      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER, promptMode: "scene" };
     },
     requestRepair: async (params) => {
       repairCalls.push(params);
-      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER };
+      return { ok: true, glsl: DEFAULT_CUSTOM_FRAGMENT_SHADER, promptMode: params.promptMode };
+    },
+    requestCancel: async () => {
+      cancelCalls++;
+      return { ok: true };
     },
   });
 
-  assert.equal(env.elements.promptModeEl.value, "scene");
-  assert.equal(env.panel.getPromptMode(), "scene");
+  // Classifying UI state
+  assert.equal(env.elements.generateBtn.disabled, true);
+  assert.equal(env.elements.generateBtn.textContent, "Analyzing...");
+  assert.equal(
+    env.elements.genStatusEl.textContent,
+    "Detecting avatar style (character or scene)...",
+  );
+  assert.equal(env.elements.cancelBtn.hidden, false);
+  assert.equal(env.elements.revertBtn.hidden, true);
 
-  // Change event updates getPromptMode() and notifies onPromptModeChange
-  env.elements.promptModeEl.value = "character";
-  await env.elements.promptModeEl.dispatchEvent("change");
-  assert.equal(env.panel.getPromptMode(), "character");
-  assert.deepEqual(modeChanges, ["character"]);
-
-  // Legacy and invalid DOM values sanitize to "character"
-  for (const badVal of ["basic", "detailed", "verbose"]) {
-    env.elements.promptModeEl.value = badVal;
-    await env.elements.promptModeEl.dispatchEvent("change");
-    assert.equal(env.panel.getPromptMode(), "character");
-    assert.equal(env.elements.promptModeEl.value, "character");
-  }
-
-  // setPromptMode updates DOM and sanitizes legacy/bogus values
-  env.panel.setPromptMode("scene");
-  assert.equal(env.panel.getPromptMode(), "scene");
-  assert.equal(env.elements.promptModeEl.value, "scene");
-  for (const badVal of ["basic", "detailed", "bogus"]) {
-    env.panel.setPromptMode(/** @type {any} */ (badVal));
-    assert.equal(env.panel.getPromptMode(), "character");
-    assert.equal(env.elements.promptModeEl.value, "character");
-  }
-
-  // Generate click forwards currently selected promptMode to both generate and compile-repair
-  failNextCompile = true;
-  env.panel.setPromptMode("scene");
+  // Double-clicking Generate during classifying is ignored
   env.elements.promptEl.value = "Synthwave canyon";
   await env.elements.promptEl.dispatchEvent("input");
   await env.elements.generateBtn.dispatchEvent("click");
+  assert.equal(generateCalls.length, 0);
+
+  // Cancel during classifying resets to idle
+  await env.elements.cancelBtn.dispatchEvent("click");
+  assert.equal(cancelCalls, 1);
+  assert.equal(env.getStoredGen().status, "idle");
+  assert.equal(env.elements.generateBtn.disabled, false);
+
+  // Generate click omits promptMode, propagates resp.promptMode into repair, onShaderActivated, and status copy
+  failNextCompile = true;
+  await env.elements.generateBtn.dispatchEvent("click");
   assert.equal(generateCalls.length, 1);
-  assert.equal(generateCalls[0].promptMode, "scene");
+  assert.equal("promptMode" in generateCalls[0], false);
   assert.equal(repairCalls.length, 1);
   assert.equal(repairCalls[0].promptMode, "scene");
+  assert.equal(env.activated.at(-1)?.promptMode, "scene");
+  assert.equal(
+    env.elements.genStatusEl.textContent,
+    "Custom scene shader compiled and applied live!",
+  );
 
-  // Busy states disable promptModeEl; idle/error/cancel re-enable it
-  for (const busyStatus of ["refining", "sleeping", "generating", "repairing"]) {
-    env.panel.setGenState({
-      status: busyStatus,
-      requestId: "req-busy",
-      attempt: 1,
-      error: "",
-      candidateGlsl: "",
-      prompt: "Cyber owl",
-    });
-    env.panel.syncUI();
-    assert.equal(
-      env.elements.promptModeEl.disabled,
-      true,
-      `Expected promptModeEl disabled during ${busyStatus}`,
-    );
-  }
-  for (const freeStatus of ["idle", "error"]) {
-    env.panel.setGenState({
-      status: freeStatus,
-      requestId: "",
-      attempt: 0,
-      error: freeStatus === "error" ? "boom" : "",
-      candidateGlsl: "",
-      prompt: "Cyber owl",
-    });
-    env.panel.syncUI();
-    assert.equal(
-      env.elements.promptModeEl.disabled,
-      false,
-      `Expected promptModeEl enabled during ${freeStatus}`,
-    );
-  }
+  // setGenState with status: "classifying" tracks activeRequestId for popup reopen
   env.panel.setGenState({
-    status: "generating",
-    requestId: "req-cancel",
+    status: "classifying",
+    requestId: "req-bg-cls",
     attempt: 1,
     error: "",
     candidateGlsl: "",
-    prompt: "Cyber owl",
+    prompt: "Owl",
   });
-  env.panel.syncUI();
-  assert.equal(env.elements.promptModeEl.disabled, true);
-  await env.elements.cancelBtn.dispatchEvent("click");
-  assert.equal(env.elements.promptModeEl.disabled, false);
+  const staleRes = await env.panel.compileAndPromoteCandidate(
+    DEFAULT_CUSTOM_FRAGMENT_SHADER,
+    "Old",
+    "req-other",
+    0,
+    "",
+    "character",
+  );
+  assert.equal(staleRes.ok, false);
+  const okRes = await env.panel.compileAndPromoteCandidate(
+    DEFAULT_CUSTOM_FRAGMENT_SHADER,
+    "Owl",
+    "req-bg-cls",
+    0,
+    "",
+    "character",
+  );
+  assert.equal(okRes.ok, true);
+  assert.equal(env.activated.at(-1)?.promptMode, "character");
+  assert.equal(
+    env.elements.genStatusEl.textContent,
+    "Custom character shader compiled and applied live!",
+  );
   env.panel.destroy();
-
-  // Default initialPromptMode and missing promptModeEl work without throwing
-  const defaultEnv = createPanelEnv({ omitPromptModeEl: true });
-  assert.equal(defaultEnv.panel.getPromptMode(), "character");
-  defaultEnv.panel.setPromptMode("scene");
-  assert.equal(defaultEnv.panel.getPromptMode(), "scene");
-  defaultEnv.panel.syncUI();
-  defaultEnv.panel.destroy();
 });
 
 Deno.test("createCustomShaderPanel defaults to starter fox mask shader and idle copy when configured with empty record", () => {
@@ -1833,21 +1824,10 @@ Deno.test("createCustomShaderPanel defaults to starter fox mask shader and idle 
   env.panel.destroy();
 });
 
-Deno.test("createCustomShaderPanel syncs promptMode when clicking starter chips and guards busy/invalid cases", async () => {
-  const modeChanges = [];
-  const env = createPanelEnv({
-    initialPromptMode: "character",
-    onPromptModeChange: (mode) => modeChanges.push(mode),
-  });
-
+Deno.test("createCustomShaderPanel starter chips fill prompt and count without requiring promptModeEl", async () => {
+  const env = createPanelEnv();
   const scenePrompt =
     "Synthwave desert canyon highway racing toward a glowing sliced sunset with neon grid floor and mountain peaks pulsing to voice";
-  const charPrompt =
-    "Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice";
-  const otherCharPrompt =
-    "Minimalist holographic golden owl emblem with concentric audio spectrum rings and subtle scanlines";
-
-  // Clicking a scene chip switches mode, syncs promptModeEl, and notifies once
   await env.elements.presetsEl.dispatchEvent("click", {
     target: {
       dataset: { prompt: scenePrompt, promptMode: "scene" },
@@ -1857,108 +1837,6 @@ Deno.test("createCustomShaderPanel syncs promptMode when clicking starter chips 
   });
   assert.equal(env.elements.promptEl.value, scenePrompt);
   assert.equal(env.elements.promptCountEl.textContent, `${scenePrompt.length}/500`);
-  assert.equal(env.panel.getPromptMode(), "scene");
-  assert.equal(env.elements.promptModeEl.value, "scene");
-  assert.deepEqual(modeChanges, ["scene"]);
-
-  // Clicking a character chip switches back to character and notifies once
-  await env.elements.presetsEl.dispatchEvent("click", {
-    target: {
-      dataset: { prompt: charPrompt, promptMode: "character" },
-      getAttribute: (name) =>
-        name === "data-prompt" ? charPrompt : name === "data-prompt-mode" ? "character" : null,
-    },
-  });
-  assert.equal(env.elements.promptEl.value, charPrompt);
-  assert.equal(env.panel.getPromptMode(), "character");
-  assert.equal(env.elements.promptModeEl.value, "character");
-  assert.deepEqual(modeChanges, ["scene", "character"]);
-
-  // Clicking another chip with the same mode fills prompt without redundant callback
-  await env.elements.presetsEl.dispatchEvent("click", {
-    target: {
-      dataset: { prompt: otherCharPrompt, promptMode: "character" },
-    },
-  });
-  assert.equal(env.elements.promptEl.value, otherCharPrompt);
-  assert.equal(env.elements.promptCountEl.textContent, `${otherCharPrompt.length}/500`);
-  assert.equal(env.panel.getPromptMode(), "character");
-  assert.deepEqual(modeChanges, ["scene", "character"]);
-
-  // Clicking a nested child element resolves chip via closest("[data-prompt]")
-  const chipEl = {
-    getAttribute: (name) =>
-      name === "data-prompt" ? scenePrompt : name === "data-prompt-mode" ? "scene" : null,
-  };
-  await env.elements.presetsEl.dispatchEvent("click", {
-    target: {
-      closest: (selector) => (selector === "[data-prompt]" ? chipEl : null),
-    },
-  });
-  assert.equal(env.elements.promptEl.value, scenePrompt);
-  assert.equal(env.panel.getPromptMode(), "scene");
-  assert.equal(env.elements.promptModeEl.value, "scene");
-  assert.deepEqual(modeChanges, ["scene", "character", "scene"]);
-
-  // Missing, legacy, invalid, and careless-mock data-prompt-mode values leave mode unchanged
-  modeChanges.length = 0;
-  for (
-    const target of [
-      { dataset: { prompt: charPrompt } },
-      { dataset: { prompt: charPrompt, promptMode: "basic" } },
-      { dataset: { prompt: charPrompt, promptMode: "detailed" } },
-      { dataset: { prompt: charPrompt, promptMode: "invalid" } },
-      { dataset: { prompt: "Neon glowing fox" }, getAttribute: () => "Neon glowing fox" },
-    ]
-  ) {
-    await env.elements.presetsEl.dispatchEvent("click", { target });
-    assert.equal(env.panel.getPromptMode(), "scene");
-    assert.equal(env.elements.promptModeEl.value, "scene");
-  }
-  assert.deepEqual(modeChanges, []);
-
-  // Busy states lock promptMode against starter chip clicks
-  for (const busyStatus of ["refining", "sleeping", "generating", "repairing"]) {
-    env.panel.setGenState({
-      status: busyStatus,
-      requestId: `req-${busyStatus}`,
-      attempt: 1,
-      error: "",
-      candidateGlsl: "",
-      prompt: scenePrompt,
-    });
-    await env.elements.presetsEl.dispatchEvent("click", {
-      target: {
-        dataset: { prompt: charPrompt, promptMode: "character" },
-      },
-    });
-    assert.equal(
-      env.panel.getPromptMode(),
-      "scene",
-      `Expected promptMode locked during ${busyStatus}`,
-    );
-    assert.equal(
-      env.elements.promptModeEl.value,
-      "scene",
-      `Expected promptModeEl value locked during ${busyStatus}`,
-    );
-  }
-  assert.deepEqual(modeChanges, []);
+  assert.equal(env.elements.promptEl.focused, true);
   env.panel.destroy();
-
-  // Works without throwing when promptModeEl is omitted
-  const omittedModeChanges = [];
-  const omittedEnv = createPanelEnv({
-    omitPromptModeEl: true,
-    initialPromptMode: "character",
-    onPromptModeChange: (mode) => omittedModeChanges.push(mode),
-  });
-  await omittedEnv.elements.presetsEl.dispatchEvent("click", {
-    target: {
-      dataset: { prompt: scenePrompt, promptMode: "scene" },
-    },
-  });
-  assert.equal(omittedEnv.panel.getPromptMode(), "scene");
-  assert.deepEqual(omittedModeChanges, ["scene"]);
-  omittedEnv.panel.destroy();
 });

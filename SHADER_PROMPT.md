@@ -1,11 +1,11 @@
 # Shader Prompt Architecture (`src/llm/shader-prompt.js`)
 
-[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI generation in **Shader Avatar**. It guides a user's casual description through a three-step **Refine → Generate → Fix (Repair)** pipeline to produce a valid **WebGL2 GLSL ES 3.00** fragment shader.
+[`src/llm/shader-prompt.js`](./src/llm/shader-prompt.js) is the core prompt-engineering module behind Custom AI generation in **Shader Avatar**. It guides a user's casual description through a four-step **Classify → Refine → Generate → Fix (Repair)** pipeline to produce a valid **WebGL2 GLSL ES 3.00** fragment shader.
 
-All three stages honor the user-selectable **Avatar Type** (`#custom-prompt-mode` in the PWA and extension popup, persisted in `AvatarSettings.custom.promptMode`):
+Instead of a manual avatar type dropdown, **Stage 0 (`PROMPT_CLASSIFICATION_SYSTEM_PROMPT`)** automatically infers whether the prompt describes a `"character"` or `"scene"` (explicit `promptMode` remains available for programmatic callers):
 
-- **`"character"` (`Character / Avatar`, default)** — preserves the proven lean character prompt pair **verbatim** for centered characters, creatures, masks, and emblems.
-- **`"scene"` (`Scene / Overlay`)** — a matching lean prompt pair tailored for **full-frame procedural scenes with deep dark skies/voids** that stand alone or layer cleanly over optional camera video via host Blend Modes (modeled on `HORIZON_FRAGMENT_SHADER` in [`src/shaders/avatar-shaders.js`](./src/shaders/avatar-shaders.js)).
+- **`"character"` (default fallback)** — preserves the proven lean character prompt pair **verbatim** for centered characters, creatures, masks, and emblems.
+- **`"scene"`** — a matching lean prompt pair tailored for **full-frame procedural scenes with deep dark skies/voids** that stand alone or layer cleanly over optional camera video via host Blend Modes (modeled on `HORIZON_FRAGMENT_SHADER` in [`src/shaders/avatar-shaders.js`](./src/shaders/avatar-shaders.js)).
 
 The former `basic` / `detailed` prompt mode and `DETAILED_SHADER_GUIDANCE` have been removed; legacy `"basic"` and `"detailed"` values sanitize cleanly to `"character"`.
 
@@ -15,9 +15,10 @@ The former `basic` / `detailed` prompt mode and `DETAILED_SHADER_GUIDANCE` have 
 
 ```mermaid
 flowchart LR
-  User["User Description\n(<= 500 chars)"] --> Mode["Avatar Type\ncharacter (default) | scene"]
-  Mode --> SanDesc["sanitizePromptDescription()\nnormalize + strip tags + cap 500"]
-  SanDesc --> Refine["Step 1: Refine\nbuildRefinementMessages(desc, { promptMode })\nCHARACTER_REFINEMENT_SYSTEM_PROMPT\nor SCENE_REFINEMENT_SYSTEM_PROMPT"]
+  User["User Description\n(<= 500 chars)"] --> SanDesc["sanitizePromptDescription()\nnormalize + strip tags + cap 500"]
+  SanDesc --> Classify["Step 0: Classify\nbuildClassificationMessages(desc)\nPROMPT_CLASSIFICATION_SYSTEM_PROMPT\nparseInferredPromptMode()"]
+  Classify -->|"character | scene"| Refine["Step 1: Refine\nbuildRefinementMessages(desc, { promptMode })\nCHARACTER_REFINEMENT_SYSTEM_PROMPT\nor SCENE_REFINEMENT_SYSTEM_PROMPT"]
+  Classify -.->|"EMPTY_RESPONSE / INVALID_PROMPT_MODE\n(fallback: character)"| Refine
   Refine --> SanRef["sanitizeRefinedPrompt()\nreject GLSL + strip tags + cap 800"]
   SanRef -->|"valid brief"| Gen["Step 2: Generate\nbuildGenerationMessages(..., { promptMode })\nCHARACTER_SHADER_SYSTEM_PROMPT\nor SCENE_SHADER_SYSTEM_PROMPT"]
   SanRef -.->|"EMPTY_RESPONSE / INVALID_REFINED_PROMPT\n(fallback: omit refined_prompt)"| Gen
@@ -29,9 +30,9 @@ flowchart LR
   Gpu -->|"success"| Live["Promote Live Shader"]
 ```
 
-- Orchestration entry points live in [`src/llm/shader-llm-client.js`](./src/llm/shader-llm-client.js) (`refineShaderPrompt`, `generateShader`), [`extension/background.js`](./extension/background.js), and [`src/custom-shader-panel.js`](./src/custom-shader-panel.js) (`createDirectLlmRunner`, `compileAndPromoteCandidate`).
+- Orchestration entry points live in [`src/llm/shader-llm-client.js`](./src/llm/shader-llm-client.js) (`classifyAvatarPromptMode`, `refineShaderPrompt`, `generateShader`), [`extension/background.js`](./extension/background.js), and [`src/custom-shader-panel.js`](./src/custom-shader-panel.js) (`createDirectLlmRunner`, `compileAndPromoteCandidate`).
 - All stage transitions are spaced by `MIN_LLM_REQUEST_PAUSE_MS` (`1500` ms) between receiving one response and issuing the next request.
-- `generateShader()` resolves `safePromptMode = sanitizeGenerationPromptMode(promptMode)` **before** Stage 1 so Refine, Generate, static-validation repair, and GPU compile repair all use the exact same mode.
+- When `promptMode` is omitted on non-repair `generateShader()` calls, Stage 0 infers `"character"` or `"scene"` **before** Stage 1 so Refine, Generate, static-validation repair, and GPU compile repair all reuse the exact same mode without re-classifying. Soft Stage 0 content failures (`EMPTY_RESPONSE`, `INVALID_PROMPT_MODE`) fall back to `"character"`; hard errors (`AUTH`, `RATE_LIMIT`, `HTTP_ERROR`, `NETWORK`, `TIMEOUT`, `ABORTED`, `INVALID_RESPONSE`) stop immediately.
 
 ---
 
@@ -43,6 +44,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | `GENERATION_PROMPT_MODES` | `["character", "scene"]` | `src/llm/shader-prompt.js` | Frozen allowlist of selectable avatar type modes (mirrored as self-contained `CUSTOM_PROMPT_MODES` in `src/avatar-settings.js` so `extension/page-bridge.js` never bundles `src/llm/*`). |
 | `DEFAULT_GENERATION_PROMPT_MODE` | `"character"` | `src/llm/shader-prompt.js` | Default mode when omitted, invalid, or legacy (`"basic"` / `"detailed"`). |
+| `PROMPT_CLASSIFICATION_SYSTEM_PROMPT` | `< 1000` chars | `src/llm/shader-prompt.js` | Stage 0 binary classifier prompt selecting `"character"` vs. `"scene"` for live `1:1`/`4:3`/`16:9` video-call tiles. |
 | `CHARACTER_REFINEMENT_SYSTEM_PROMPT` | `< 1900` chars (`1812`) | `src/llm/shader-prompt.js` | Stage 1 prompt for characters/avatars (verbatim legacy `PROMPT_REFINEMENT_SYSTEM_PROMPT`). |
 | `SCENE_REFINEMENT_SYSTEM_PROMPT` | `< 1900` chars (`1798`) | `src/llm/shader-prompt.js` | Stage 1 prompt for full-frame procedural scenes with deep dark skies/voids that layer cleanly over optional camera video. |
 | `CHARACTER_SHADER_SYSTEM_PROMPT` | `< 3600` chars (`3301`) | `src/llm/shader-prompt.js` | Stage 2/3 prompt for characters/avatars (verbatim legacy `BASIC_SHADER_SYSTEM_PROMPT`). |
@@ -82,6 +84,7 @@ Both `CHARACTER_SHADER_SYSTEM_PROMPT` and `SCENE_SHADER_SYSTEM_PROMPT` inject `T
 - **`sanitizeRefinedPrompt(refined)`**: Rejects GLSL fences and raw GLSL (`#version 300 es` or `void main(` + `fragColor`), unwraps plain-text fences, normalizes tags/newlines, and caps at `MAX_REFINED_PROMPT_LENGTH` (`800` chars).
 - **`truncateUtf8Bytes(text, maxBytes)`**: Truncates `<broken_glsl>` on whole Unicode code points while enforcing `24576` bytes.
 - **`sanitizeGenerationPromptMode(mode)`**: Returns `"character"` or `"scene"` when valid; otherwise (including legacy `"basic"` and `"detailed"`) falls back to `DEFAULT_GENERATION_PROMPT_MODE` (`"character"`).
+- **`parseInferredPromptMode(raw)`**: Unwraps plain/JSON markdown fences, rejects raw GLSL and ambiguous replies, accepts JSON `{ mode | type | avatarType | promptMode }`, exact tokens, labeled lines, or short (`<= 80` chars) single-mode XOR phrasing; returns `"character" | "scene" | null`.
 
 ### Built-In Starter Prompts (`STARTER_AVATAR_PROMPTS`)
 
@@ -96,9 +99,15 @@ Both `CHARACTER_SHADER_SYSTEM_PROMPT` and `SCENE_SHADER_SYSTEM_PROMPT` inject `T
 
 ---
 
-## 3. Step 1 — Refine (`buildRefinementMessages`)
+## 3. Step 0 — Classify (`buildClassificationMessages`)
 
-`buildRefinementMessages(description, { promptMode } = {})` selects the Stage 1 prompt matching the active **Avatar Type**:
+`buildClassificationMessages(description)` sends `PROMPT_CLASSIFICATION_SYSTEM_PROMPT` (`< 1000` chars) with the sanitized description wrapped in `<user_prompt>...</user_prompt>`. It classifies the prompt into `"character"` (centered foreground subject/creature/mask/emblem over clean negative space) or `"scene"` (full-frame procedural environment/vista/overlay composited via host Blend Modes), defaulting ambiguous prompts to `"character"`.
+
+---
+
+## 4. Step 1 — Refine (`buildRefinementMessages`)
+
+`buildRefinementMessages(description, { promptMode } = {})` selects the Stage 1 prompt matching the inferred (or explicitly overridden) mode:
 
 - **`CHARACTER_REFINEMENT_SYSTEM_PROMPT`** (`"character"`, default — verbatim legacy `PROMPT_REFINEMENT_SYSTEM_PROMPT`):
   - Single crisp, centered foreground subject over clean negative space (`1:1`, `4:3`, `16:9` call-tile clarity).
@@ -186,14 +195,13 @@ Output ONLY corrected GLSL starting with #version 300 es.
 
 ---
 
-## 6. Stage-by-Stage Summary
+## 7. Stage-by-Stage Summary
 
-| Aspect | Step 1: Refine | Step 2: Generate | Step 3: Fix (Repair) |
-| --- | --- | --- | --- |
-| **Builder Function** | `buildRefinementMessages(desc, { promptMode })` | `buildGenerationMessages(desc, brief, { promptMode })` | `buildRepairMessages({ ..., promptMode })` |
-| **Character System Prompt** | `CHARACTER_REFINEMENT_SYSTEM_PROMPT` (`< 1900`) | `CHARACTER_SHADER_SYSTEM_PROMPT` (`< 3600`) | `CHARACTER_SHADER_SYSTEM_PROMPT` (`< 3600`) |
-| **Scene System Prompt** | `SCENE_REFINEMENT_SYSTEM_PROMPT` (`< 1900`) | `SCENE_SHADER_SYSTEM_PROMPT` (`< 3800`) | `SCENE_SHADER_SYSTEM_PROMPT` (`< 3800`) |
-| **User Prompt Tags** | `<user_prompt>` | `<avatar_description>`, optional `<refined_prompt>` | `<avatar_description>`, optional `<refined_prompt>`, `<compiler_error>`, `<broken_glsl>` |
-| **Model Parameters** | `temp 0.65`, `maxTokens 2048` (Gemini) / `1024` (others), Gemini `thinkingLevel: "LOW"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` (skips Stage 1) |
-| **Sanitization / Caps** | Input `<= 500`; output `<= 800`; rejects GLSL | Input `<= 500`; refined `<= 800`; output checked by `validateCustomGlsl()` (`<= 24576` bytes) | Error `<= 2000`; broken GLSL UTF-8 truncated to `24576` bytes; `attempt >= 1` |
-| **Legacy Mode Fallback** | `"basic"` / `"detailed"` / invalid → `"character"` | `"basic"` / `"detailed"` / invalid → `"character"` | `"basic"` / `"detailed"` / invalid → `"character"` |
+| Aspect | Step 0: Classify | Step 1: Refine | Step 2: Generate | Step 3: Fix (Repair) |
+| --- | --- | --- | --- | --- |
+| **Builder Function** | `buildClassificationMessages(desc)` | `buildRefinementMessages(desc, { promptMode })` | `buildGenerationMessages(desc, brief, { promptMode })` | `buildRepairMessages({ ..., promptMode })` |
+| **System Prompt** | `PROMPT_CLASSIFICATION_SYSTEM_PROMPT` (`< 1000`) | `CHARACTER_REFINEMENT_SYSTEM_PROMPT` / `SCENE_REFINEMENT_SYSTEM_PROMPT` (`< 1900`) | `CHARACTER_SHADER_SYSTEM_PROMPT` (`< 3600`) / `SCENE_SHADER_SYSTEM_PROMPT` (`< 3800`) | `CHARACTER_SHADER_SYSTEM_PROMPT` (`< 3600`) / `SCENE_SHADER_SYSTEM_PROMPT` (`< 3800`) |
+| **User Prompt Tags** | `<user_prompt>` | `<user_prompt>` | `<avatar_description>`, optional `<refined_prompt>` | `<avatar_description>`, optional `<refined_prompt>`, `<compiler_error>`, `<broken_glsl>` |
+| **Model Parameters** | `temp 0.1`, `maxTokens 256` (Gemini) / `64` (others), Gemini `thinkingLevel: "LOW"` | `temp 0.65`, `maxTokens 2048` (Gemini) / `1024` (others), Gemini `thinkingLevel: "LOW"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` | `temp 0.35`, `maxTokens 8192`, Gemini `thinkingLevel: "MEDIUM"` (skips Stage 0 & 1) |
+| **Sanitization / Caps** | Input `<= 500`; output parsed via `parseInferredPromptMode()` (soft fallback → `"character"`) | Input `<= 500`; output `<= 800`; rejects GLSL | Input `<= 500`; refined `<= 800`; output checked by `validateCustomGlsl()` (`<= 24576` bytes) | Error `<= 2000`; broken GLSL UTF-8 truncated to `24576` bytes; `attempt >= 1` |
+| **Legacy Mode Fallback** | Defaults ambiguous to `"character"` | `"basic"` / `"detailed"` / invalid → `"character"` | `"basic"` / `"detailed"` / invalid → `"character"` | `"basic"` / `"detailed"` / invalid → `"character"` |

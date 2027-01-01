@@ -195,8 +195,6 @@ export function createPopupController(deps = {}) {
     customPromptCount:
       /** @type {HTMLElement | null} */ (doc.getElementById("custom-prompt-count")),
     customPresets: /** @type {HTMLElement | null} */ (doc.getElementById("custom-presets")),
-    customPromptMode:
-      /** @type {HTMLSelectElement | null} */ (doc.getElementById("custom-prompt-mode")),
     customGenerateBtn:
       /** @type {HTMLButtonElement | null} */ (doc.getElementById("custom-generate-btn")),
     customCancelBtn:
@@ -318,7 +316,6 @@ export function createPopupController(deps = {}) {
       promptEl: el.customPrompt,
       promptCountEl: el.customPromptCount,
       presetsEl: el.customPresets,
-      promptModeEl: el.customPromptMode,
       generateBtn: el.customGenerateBtn,
       cancelBtn: el.customCancelBtn,
       revertBtn: el.customRevertBtn,
@@ -331,10 +328,6 @@ export function createPopupController(deps = {}) {
     initialRecord: DEFAULT_CUSTOM_SHADER_RECORD,
     initialGenState: DEFAULT_CUSTOM_GEN_STATE,
     initialLlmConfig: DEFAULT_LLM_CONFIG,
-    initialPromptMode: DEFAULT_AVATAR_SETTINGS.custom.promptMode,
-    onPromptModeChange: (promptMode) => {
-      void applyPatch({ custom: { promptMode } });
-    },
     compileShader(glslSource) {
       if (!engine) {
         return { ok: false, error: "WebGL2 preview engine is unavailable." };
@@ -348,8 +341,8 @@ export function createPopupController(deps = {}) {
     },
     getTitleFallback: () => settings.custom.title,
     loadLlmConfig: () => loadLlmConfig(root),
-    requestGenerate: ({ requestId, prompt, promptMode }) =>
-      sendRuntimeMessage({ type: "GENERATE_CUSTOM_SHADER", requestId, prompt, promptMode }),
+    requestGenerate: ({ requestId, prompt }) =>
+      sendRuntimeMessage({ type: "GENERATE_CUSTOM_SHADER", requestId, prompt }),
     requestRepair: ({
       requestId,
       prompt,
@@ -372,10 +365,11 @@ export function createPopupController(deps = {}) {
     requestCancel: () => sendRuntimeMessage({ type: "CANCEL_CUSTOM_SHADER" }),
     saveRecord: (rec) => saveCustomShaderRecord(rec, root),
     saveGenState: (st) => saveCustomGenState(st, root),
-    onShaderActivated: ({ prompt, title, updatedAt, revertOnly }) =>
-      revertOnly
-        ? applyPatch({ shader: "custom" })
-        : applyPatch({ shader: "custom", custom: { prompt, title, updatedAt } }),
+    onShaderActivated: ({ prompt, title, updatedAt, promptMode, revertOnly }) =>
+      revertOnly ? applyPatch({ shader: "custom" }) : applyPatch({
+        shader: "custom",
+        custom: { prompt, title, updatedAt, ...(promptMode ? { promptMode } : {}) },
+      }),
     onSetupLlm: (ctx) => {
       const target = ctx?.reason === "rate_limit"
         ? "options.html#llm-model-select"
@@ -872,7 +866,6 @@ export function createPopupController(deps = {}) {
       el.panelCustom.hidden = !isCustom;
     }
 
-    customPanel.setPromptMode(settings.custom.promptMode);
     customPanel.syncUI();
 
     el.voicePalette.value = String(settings.voice.palette);
@@ -1667,7 +1660,6 @@ export function createPopupController(deps = {}) {
     customPanel.setLlmConfig(loadedLlm);
     customPanel.setGenState(loadedGen);
     customPanel.setPromptDraft(settings.custom.prompt || loadedCustom.prompt || "");
-    customPanel.setPromptMode(settings.custom.promptMode);
     if (!loaded.found && win?.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) {
       settings = mergeAvatarSettings(settings, { reducedMotion: true });
     }
@@ -1678,7 +1670,6 @@ export function createPopupController(deps = {}) {
     unsubStorage = subscribeAvatarSettingsChanges((next) => {
       if (saveDirty) return;
       settings = next;
-      customPanel.setPromptMode(settings.custom.promptMode);
       if (testAudioPipeline && !testAudioPipeline.isDisposed()) {
         testAudioPipeline.setMode(settings.audio.mode);
       }
@@ -1708,6 +1699,8 @@ export function createPopupController(deps = {}) {
           nextGen.prompt || customPanel.getPromptDraft(),
           nextGen.requestId,
           0,
+          "",
+          nextGen.promptMode || undefined,
         );
       }
     }, root);
@@ -1737,6 +1730,8 @@ export function createPopupController(deps = {}) {
           initialGen.prompt || customPanel.getPromptDraft(),
           initialGen.requestId,
           0,
+          "",
+          initialGen.promptMode || undefined,
         );
       }
 

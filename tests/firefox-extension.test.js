@@ -19,6 +19,7 @@ import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js"
 import {
   CHARACTER_REFINEMENT_SYSTEM_PROMPT,
   CHARACTER_SHADER_SYSTEM_PROMPT,
+  PROMPT_CLASSIFICATION_SYSTEM_PROMPT,
   SCENE_REFINEMENT_SYSTEM_PROMPT,
   SCENE_SHADER_SYSTEM_PROMPT,
 } from "../extension/lib/llm/shader-prompt.js";
@@ -1461,7 +1462,13 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     const bg = await loadBackgroundHarness({
       fetchImpl: async () => {
         calls++;
-        const text = calls === 1 ? brief : calls === 2 ? "void main() {}" : validGlsl;
+        const text = calls === 1
+          ? "character"
+          : calls === 2
+          ? brief
+          : calls === 3
+          ? "void main() {}"
+          : validGlsl;
         return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -1476,12 +1483,24 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       });
       assert.equal(gen.handled, true);
       assert.equal(gen.resp.ok, true);
-      assert.equal(calls, 3);
+      assert.equal(gen.resp.promptMode, "character");
+      assert.equal(calls, 4);
       assert.deepEqual(
         collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
-        ["refining", "sleeping", "generating", "repairing", "sleeping", "repairing", "ready"],
+        [
+          "classifying",
+          "sleeping",
+          "refining",
+          "sleeping",
+          "generating",
+          "repairing",
+          "sleeping",
+          "repairing",
+          "ready",
+        ],
       );
       assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.promptMode, "character");
 
       bg.genStateHistory.length = 0;
       const rep = await bg.send({
@@ -1495,7 +1514,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       });
       assert.equal(rep.handled, true);
       assert.equal(rep.resp.ok, true);
-      assert.equal(calls, 4);
+      assert.equal(calls, 5);
       assert.deepEqual(
         collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
         ["repairing", "sleeping", "repairing", "ready"],
@@ -1510,7 +1529,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     }
   }
 
-  // Sad path: cancel during sleeping settles to idle without sending Stage 2
+  // Sad path: cancel during sleeping after Stage 0 settles to idle without sending Stage 1/2
   {
     const fakeNow = 20000;
     let calls = 0;
@@ -1538,7 +1557,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     const bg = await loadBackgroundHarness({
       fetchImpl: async () => {
         calls++;
-        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+        return new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });
@@ -1548,7 +1567,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       const genPromise = bg.send({
         type: "GENERATE_CUSTOM_SHADER",
         requestId: "req-sleep-cancel",
-        prompt: "Neon fox",
+        prompt: "Synthwave canyon",
       });
       for (let i = 0; i < 20; i++) {
         if (bg.genStateHistory.some((s) => s.status === "sleeping")) break;
@@ -1566,6 +1585,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       assert.equal(genRes.resp.code, "ABORTED");
       assert.equal(calls, 1);
       assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
+      assert.equal(bg.genStateHistory.some((s) => s.status === "refining"), false);
       assert.equal(bg.genStateHistory.some((s) => s.status === "generating"), false);
       assert.equal(bg.genStateHistory.some((s) => s.status === "repairing"), false);
     } finally {
@@ -1578,7 +1598,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
   }
 });
 
-Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 repairs", async () => {
+Deno.test("background.js infers promptMode via Stage 0, preserves explicit overrides, skips Stage 0 on repair, and cancels during classifying", async () => {
   const validGlsl =
     "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
   const brief = "Bold cybernetic fox mask or synthwave canyon horizon.";
@@ -1601,7 +1621,7 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
   });
 
   try {
-    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER
+    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER still skips Stage 0
     for (
       const [promptMode, expectedStage1, expectedStage2] of [
         ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
@@ -1629,6 +1649,7 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
           promptMode,
         });
         assert.equal(res.resp.ok, true);
+        assert.equal(res.resp.promptMode, promptMode);
         assert.equal(bodies.length, 2);
         assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedStage2);
@@ -1637,65 +1658,26 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
       }
     }
 
-    // 2. Omitted promptMode falls back to stored AvatarSettings.custom.promptMode
-    {
-      resetLlmRequestPacer();
-      const bodies = [];
-      const bg = await loadBackgroundHarness({
-        storedSettings: {
-          version: 1,
-          enabled: true,
-          shader: "custom",
-          custom: {
-            prompt: "Synthwave canyon",
-            title: "Synthwave canyon",
-            updatedAt: 1,
-            audioReactive: true,
-            cameraEnabled: true,
-            promptMode: "scene",
-          },
-        },
-        fetchImpl: async (_url, init) => {
-          const body = JSON.parse(String(init?.body ?? "{}"));
-          bodies.push(body);
-          const text = bodies.length === 1 ? brief : validGlsl;
-          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        },
-      });
-      try {
-        const res = await bg.send({
-          type: "GENERATE_CUSTOM_SHADER",
-          requestId: "req-mode-fallback",
-          prompt: "Synthwave canyon",
-        });
-        assert.equal(res.resp.ok, true);
-        assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, SCENE_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(bodies[1].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
-      } finally {
-        bg.restore();
-      }
-    }
-
-    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode
+    // 2. Omitted promptMode runs Stage 0 -> Stage 1 -> Stage 2 -> auto-repair retry without re-classifying
     for (
-      const [promptMode, expectedStage1, expectedSystem] of [
-        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+      const [inferred, expectedStage1, expectedStage2] of [
         ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
       const bodies = [];
-      let callCount = 0;
       const bg = await loadBackgroundHarness({
         fetchImpl: async (_url, init) => {
           const body = JSON.parse(String(init?.body ?? "{}"));
           bodies.push(body);
-          callCount += 1;
-          const text = callCount === 1 ? brief : callCount === 2 ? "void main(){}" : validGlsl;
+          const text = bodies.length === 1
+            ? inferred
+            : bodies.length === 2
+            ? brief
+            : bodies.length === 3
+            ? "void main(){}"
+            : validGlsl;
           return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
@@ -1705,35 +1687,23 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
       try {
         const res = await bg.send({
           type: "GENERATE_CUSTOM_SHADER",
-          requestId: `req-mode-repair-${promptMode}`,
-          prompt: "Neon fox",
-          promptMode,
+          requestId: `req-infer-${inferred}`,
+          prompt: "Describe avatar",
         });
         assert.equal(res.resp.ok, true);
-        assert.equal(bodies.length, 3);
-        assert.equal(bodies[0].messages[0].content, expectedStage1);
-        assert.equal(bodies[1].messages[0].content, expectedSystem);
-        assert.equal(bodies[2].messages[0].content, expectedSystem);
-
-        bodies.length = 0;
-        const rep = await bg.send({
-          type: "REPAIR_CUSTOM_SHADER",
-          requestId: `req-mode-manual-repair-${promptMode}`,
-          prompt: "Neon fox",
-          promptMode,
-          brokenGlsl: "void main(){}",
-          compilerError: "syntax error",
-          attempt: 1,
-        });
-        assert.equal(rep.resp.ok, true);
-        assert.equal(bodies.length, 1);
-        assert.equal(bodies[0].messages[0].content, expectedSystem);
+        assert.equal(res.resp.promptMode, inferred);
+        assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.promptMode, inferred);
+        assert.equal(bodies.length, 4);
+        assert.equal(bodies[0].messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedStage1);
+        assert.equal(bodies[2].messages[0].content, expectedStage2);
+        assert.equal(bodies[3].messages[0].content, expectedStage2);
       } finally {
         bg.restore();
       }
     }
 
-    // 4. Omitted promptMode on REPAIR_CUSTOM_SHADER falls back to stored AvatarSettings.custom.promptMode
+    // 3. REPAIR_CUSTOM_SHADER never runs Stage 0 and uses explicit promptMode or stored fallback
     {
       resetLlmRequestPacer();
       const bodies = [];
@@ -1760,7 +1730,21 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
         },
       });
       try {
-        const rep = await bg.send({
+        const repExplicit = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: "req-mode-repair-explicit",
+          prompt: "Neon fox",
+          promptMode: "character",
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(repExplicit.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, CHARACTER_SHADER_SYSTEM_PROMPT);
+
+        bodies.length = 0;
+        const repFallback = await bg.send({
           type: "REPAIR_CUSTOM_SHADER",
           requestId: "req-mode-repair-fallback",
           prompt: "Synthwave canyon",
@@ -1768,9 +1752,62 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
           compilerError: "syntax error",
           attempt: 1,
         });
-        assert.equal(rep.resp.ok, true);
+        assert.equal(repFallback.resp.ok, true);
         assert.equal(bodies.length, 1);
         assert.equal(bodies[0].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 4. CANCEL_CUSTOM_SHADER during classifying aborts cleanly and settles to idle
+    {
+      resetLlmRequestPacer();
+      let calls = 0;
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          calls++;
+          const signal = init?.signal;
+          return await new Promise((resolve, reject) => {
+            if (signal?.aborted) {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+              return;
+            }
+            signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            }, { once: true });
+            origSetTimeout(() => {
+              resolve(
+                new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
+                  status: 200,
+                }),
+              );
+            }, 5000);
+          });
+        },
+      });
+      try {
+        const genPromise = bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: "req-cls-cancel",
+          prompt: "Synthwave canyon",
+        });
+        for (let i = 0; i < 20; i++) {
+          if (bg.genStateHistory.some((s) => s.status === "classifying") && calls > 0) break;
+          await new Promise((r) => origSetTimeout(r, 0));
+        }
+        assert.ok(bg.genStateHistory.some((s) => s.status === "classifying"));
+        const cancelRes = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+        assert.equal(cancelRes.resp.ok, true);
+        const genRes = await genPromise;
+        assert.equal(genRes.resp.ok, false);
+        assert.equal(genRes.resp.code, "ABORTED");
+        assert.equal(calls, 1);
+        assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
       } finally {
         bg.restore();
       }

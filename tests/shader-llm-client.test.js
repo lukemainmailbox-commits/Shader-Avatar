@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   buildProviderRequest,
+  classifyAvatarPromptMode,
   createLlmRequestPacer,
   createLlmSessionUsageTracker,
   CUSTOM_MODEL_OPTION_VALUE,
@@ -20,6 +21,7 @@ import {
 import {
   CHARACTER_REFINEMENT_SYSTEM_PROMPT,
   CHARACTER_SHADER_SYSTEM_PROMPT,
+  PROMPT_CLASSIFICATION_SYSTEM_PROMPT,
   SCENE_REFINEMENT_SYSTEM_PROMPT,
   SCENE_SHADER_SYSTEM_PROMPT,
 } from "../src/llm/shader-prompt.js";
@@ -334,6 +336,7 @@ Deno.test("Gemini thought filtering, MAX_TOKENS error, and token budgets behave 
   const genRes = await generateShader({
     config: { provider: "gemini", apiKey: "gem-key" },
     prompt: "Crystal orb",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async (_url, init) => {
       genBodies.push(JSON.parse(String(init?.body ?? "{}")));
@@ -455,6 +458,7 @@ Deno.test("generateShader handles happy path for all providers and strips markdo
     const res = await generateShader({
       config: spec,
       prompt: "Glowing crystal orb",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async () =>
         new Response(JSON.stringify(spec.body), {
@@ -475,6 +479,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const authRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Bad key" } }), { status: 401 }),
@@ -485,6 +490,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const rateRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Slow down" } }), { status: 429 }),
@@ -495,6 +501,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const errRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ error: { message: "Server down" } }), { status: 500 }),
@@ -505,6 +512,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const netRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => {
       throw new Error("ECONNREFUSED");
@@ -516,6 +524,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const badJsonRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () => new Response("{not-json", { status: 200 }),
   });
@@ -525,6 +534,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const emptyRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "" } }] }), { status: 200 }),
@@ -535,6 +545,7 @@ Deno.test("generateShader normalizes 401/429/500, network, malformed JSON, empty
   const badGlslRes = await generateShader({
     config: baseCfg,
     prompt: "Neon owl",
+    promptMode: "character",
     requestPacer: NO_PAUSE_PACER,
     fetchFn: async () =>
       new Response(JSON.stringify({ choices: [{ message: { content: "void main() {}" } }] }), {
@@ -741,6 +752,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       onStageChange: (stage) => stages.push(stage),
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
@@ -775,6 +787,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
         calls++;
@@ -797,6 +810,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
@@ -869,6 +883,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: tc.config,
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
         calls++;
@@ -887,6 +902,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       signal: ac.signal,
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async () => {
@@ -939,6 +955,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       skipRefinement: true,
       onStageChange: (stage) => stages.push(stage),
       requestPacer: NO_PAUSE_PACER,
@@ -963,6 +980,7 @@ Deno.test("generateShader runs two-stage refinement, graceful fallback, abort gu
     const res = await generateShader({
       config: { provider: "openai", apiKey: "test-key", model: "gpt-4.1-mini" },
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: NO_PAUSE_PACER,
       fetchFn: async (_url, init) => {
         const body = JSON.parse(String(init?.body ?? "{}"));
@@ -1467,6 +1485,7 @@ Deno.test("generateShader enforces 1.5s pauses across refine, generate, repairs,
     const genRes = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: pacer,
       fetchFn,
     });
@@ -1524,6 +1543,7 @@ Deno.test("generateShader enforces 1.5s pauses across refine, generate, repairs,
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       requestPacer: pacer,
       fetchFn: async () => {
         calls++;
@@ -1587,6 +1607,7 @@ Deno.test("generateShader enforces 1.5s pauses across refine, generate, repairs,
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       signal: ac.signal,
       usageTracker: tracker,
       requestPacer: pacer,
@@ -1728,6 +1749,7 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     const genRes = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       onStageChange: (stage) => stages.push(stage),
       requestPacer: pacer,
       fetchFn,
@@ -1761,6 +1783,7 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       onStageChange: (stage) => stages.push(stage),
       requestPacer: pacer,
       fetchFn: async () => {
@@ -1784,6 +1807,7 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       onStageChange: (stage) => stages.push(stage),
       requestPacer: pacer,
       fetchFn: async () => {
@@ -1806,6 +1830,7 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       skipRefinement: true,
       onStageChange: (stage) => stages.push(stage),
       requestPacer: pacer,
@@ -1859,6 +1884,7 @@ Deno.test("generateShader and refineShaderPrompt emit accurate sleeping and acti
     const res = await generateShader({
       config: baseCfg,
       prompt: "Neon fox",
+      promptMode: "character",
       signal: ac.signal,
       onStageChange: (stage) => stages.push(stage),
       requestPacer: pacer,
@@ -2092,5 +2118,457 @@ Deno.test("generateShader routes promptMode across Stage 1, Stage 2, and Stage 3
     assert.equal(res.ok, true);
     assert.equal(bodies.length, 1);
     assert.equal(bodies[0].messages[0].content, expectedSystem);
+  }
+});
+
+Deno.test("classifyAvatarPromptMode sends Stage 0 requests across all providers and normalizes sad paths", async () => {
+  const providerSpecs = [
+    {
+      config: { provider: "gemini", apiKey: "k1" },
+      body: { candidates: [{ content: { parts: [{ text: "scene" }] } }] },
+      expectedMode: "scene",
+      check(payload) {
+        assert.equal(payload.systemInstruction.parts[0].text, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(payload.generationConfig.maxOutputTokens, 256);
+        assert.deepEqual(payload.generationConfig.thinkingConfig, { thinkingLevel: "LOW" });
+        assert.equal(payload.generationConfig.temperature, 0.1);
+      },
+    },
+    {
+      config: { provider: "openai", apiKey: "k2" },
+      body: { choices: [{ message: { content: "character" } }] },
+      expectedMode: "character",
+      check(payload) {
+        assert.equal(payload.messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(payload.max_completion_tokens, 64);
+        assert.equal("max_tokens" in payload, false);
+        assert.equal("temperature" in payload, false);
+      },
+    },
+    {
+      config: { provider: "openai", apiKey: "k2", model: "gpt-4.1-mini" },
+      body: { choices: [{ message: { content: "scene" } }] },
+      expectedMode: "scene",
+      check(payload) {
+        assert.equal(payload.messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(payload.max_completion_tokens, 64);
+        assert.equal(payload.temperature, 0.1);
+      },
+    },
+    {
+      config: { provider: "anthropic", apiKey: "k3" },
+      body: { content: [{ type: "text", text: "scene" }] },
+      expectedMode: "scene",
+      check(payload) {
+        assert.equal(payload.system, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(payload.max_tokens, 64);
+        assert.equal(payload.temperature, 0.1);
+      },
+    },
+    {
+      config: { provider: "custom", endpointUrl: "http://127.0.0.1:11434/v1", apiKey: "" },
+      body: { message: { content: "character" } },
+      expectedMode: "character",
+      check(payload) {
+        assert.equal(payload.messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(payload.max_tokens, 64);
+        assert.equal(payload.temperature, 0.1);
+      },
+    },
+  ];
+
+  for (const spec of providerSpecs) {
+    let payload = null;
+    const stages = [];
+    const res = await classifyAvatarPromptMode({
+      config: spec.config,
+      prompt: "Synthwave desert canyon highway",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        payload = JSON.parse(String(init?.body ?? "{}"));
+        return new Response(JSON.stringify(spec.body), { status: 200 });
+      },
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.promptMode, spec.expectedMode);
+      assert.equal(res.rawText, spec.expectedMode);
+    }
+    assert.deepEqual(stages, ["classifying"]);
+    spec.check(payload);
+  }
+
+  // Empty/whitespace prompt returns CONFIG_ERROR without calling fetchFn or pacer
+  {
+    let fetchCalls = 0;
+    let sleepCalls = 0;
+    const pacer = createLlmRequestPacer({
+      nowFn: () => 1000,
+      sleepFn: async () => {
+        sleepCalls++;
+      },
+    });
+    pacer.markResponseReceived();
+    const res = await classifyAvatarPromptMode({
+      config: { provider: "openai", apiKey: "k" },
+      prompt: "   \n ",
+      requestPacer: pacer,
+      fetchFn: async () => {
+        fetchCalls++;
+        return new Response("{}", { status: 200 });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "CONFIG_ERROR");
+    assert.equal(fetchCalls, 0);
+    assert.equal(sleepCalls, 0);
+  }
+
+  // Unparseable/ambiguous response returns INVALID_PROMPT_MODE
+  for (const raw of ["character or scene", "neither", "#version 300 es\nvoid main(){}"]) {
+    const res = await classifyAvatarPromptMode({
+      config: { provider: "openai", apiKey: "k" },
+      prompt: "Neon owl",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async () =>
+        new Response(JSON.stringify({ choices: [{ message: { content: raw } }] }), {
+          status: 200,
+        }),
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "INVALID_PROMPT_MODE");
+  }
+
+  // Normalized errors and rate-limit session usage recording
+  const baseCfg = { provider: "openai", apiKey: "test-key" };
+  const tracker = createLlmSessionUsageTracker();
+  const errorCases = [
+    {
+      expectedCode: "AUTH",
+      fn: async () => new Response(JSON.stringify({ error: { message: "bad" } }), { status: 401 }),
+    },
+    {
+      expectedCode: "RATE_LIMIT",
+      checkLimit: true,
+      fn: async () =>
+        new Response(JSON.stringify({ error: { message: "slow" } }), {
+          status: 429,
+          headers: { "Retry-After": "9" },
+        }),
+    },
+    {
+      expectedCode: "HTTP_ERROR",
+      fn: async () => new Response(JSON.stringify({ error: { message: "err" } }), { status: 500 }),
+    },
+    {
+      expectedCode: "NETWORK",
+      fn: async () => {
+        throw new Error("ECONNRESET");
+      },
+    },
+    {
+      expectedCode: "TIMEOUT",
+      fn: async () => {
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        throw err;
+      },
+    },
+  ];
+  for (const tc of errorCases) {
+    const res = await classifyAvatarPromptMode({
+      config: baseCfg,
+      prompt: "Neon owl",
+      usageTracker: tracker,
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: tc.fn,
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.code, tc.expectedCode);
+      if (tc.checkLimit) {
+        assert.equal(res.limitReached, true);
+        assert.equal(res.retryAfterSeconds, 9);
+      }
+    }
+  }
+  assert.equal(tracker.getSnapshot().byModel[0].rateLimited, 1);
+
+  const ac = new AbortController();
+  ac.abort();
+  const abortRes = await classifyAvatarPromptMode({
+    config: baseCfg,
+    prompt: "Neon owl",
+    signal: ac.signal,
+    requestPacer: NO_PAUSE_PACER,
+    fetchFn: async () => new Response("{}", { status: 200 }),
+  });
+  assert.equal(abortRes.ok, false);
+  if (!abortRes.ok) assert.equal(abortRes.code, "ABORTED");
+});
+
+Deno.test("generateShader runs Stage 0 classification when promptMode is omitted, handles pacing, soft fallback, hard errors, and aborts", async () => {
+  const baseCfg = { provider: "openai", apiKey: "test-key" };
+  const brief = "Crisp stylized brief for avatar generation.";
+  const makeClockPacer = (onSleep = null) => {
+    let now = 0;
+    return createLlmRequestPacer({
+      minPauseMs: 1500,
+      nowFn: () => now,
+      sleepFn: async (ms) => {
+        now += ms;
+        onSleep?.(ms);
+      },
+    });
+  };
+
+  // Omitted promptMode: 3 calls (classify -> refine -> generate), routes Stage 1 & 2, returns promptMode
+  for (
+    const [inferred, expectedStage1, expectedStage2] of [
+      ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
+      ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+    ]
+  ) {
+    const pacer = makeClockPacer();
+    const bodies = [];
+    const stages = [];
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "User prompt",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        bodies.push(body);
+        const text = bodies.length === 1 ? inferred : bodies.length === 2 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) assert.equal(res.promptMode, inferred);
+    assert.equal(bodies.length, 3);
+    assert.equal(bodies[0].messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+    assert.equal(bodies[1].messages[0].content, expectedStage1);
+    assert.equal(bodies[2].messages[0].content, expectedStage2);
+    assert.deepEqual(stages, ["classifying", "sleeping", "refining", "sleeping", "generating"]);
+  }
+
+  // INVALID_GLSL preserves inferred promptMode
+  {
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Synthwave canyon",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async () => {
+        calls++;
+        const text = calls === 1 ? "scene" : calls === 2 ? brief : "void main(){}";
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) {
+      assert.equal(res.code, "INVALID_GLSL");
+      assert.equal(res.promptMode, "scene");
+      assert.equal(res.refinedPrompt, brief);
+    }
+  }
+
+  // Warm pacer emits leading sleeping
+  {
+    const pacer = makeClockPacer();
+    pacer.markResponseReceived();
+    const stages = [];
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Synthwave canyon",
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        const text = calls === 1 ? "scene" : calls === 2 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    assert.deepEqual(stages, [
+      "sleeping",
+      "classifying",
+      "sleeping",
+      "refining",
+      "sleeping",
+      "generating",
+    ]);
+  }
+
+  // skipRefinement with omitted promptMode runs 2 calls (classify -> generate)
+  {
+    const pacer = makeClockPacer();
+    const pacedStages = [];
+    let calls = 0;
+    const pacedRes = await generateShader({
+      config: baseCfg,
+      prompt: "Synthwave canyon",
+      skipRefinement: true,
+      onStageChange: (stage) => pacedStages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        const text = calls === 1 ? "scene" : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(pacedRes.ok, true);
+    if (pacedRes.ok) assert.equal(pacedRes.promptMode, "scene");
+    assert.equal(calls, 2);
+    assert.deepEqual(pacedStages, ["classifying", "sleeping", "generating"]);
+
+    const noPauseStages = [];
+    calls = 0;
+    const noPauseRes = await generateShader({
+      config: baseCfg,
+      prompt: "Neon owl",
+      skipRefinement: true,
+      onStageChange: (stage) => noPauseStages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async () => {
+        calls++;
+        const text = calls === 1 ? "character" : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(noPauseRes.ok, true);
+    if (noPauseRes.ok) assert.equal(noPauseRes.promptMode, "character");
+    assert.equal(calls, 2);
+    assert.deepEqual(noPauseStages, ["classifying", "generating"]);
+  }
+
+  // Soft Stage 0 fallbacks (EMPTY_RESPONSE and INVALID_PROMPT_MODE) default to character and continue
+  for (const badStage0 of ["", "character or scene"]) {
+    const bodies = [];
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Ambiguous idea",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        bodies.push(body);
+        const text = bodies.length === 1 ? badStage0 : bodies.length === 2 ? brief : VALID_SHADER;
+        return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, true);
+    if (res.ok) assert.equal(res.promptMode, "character");
+    assert.equal(bodies.length, 3);
+    assert.equal(bodies[1].messages[0].content, CHARACTER_REFINEMENT_SYSTEM_PROMPT);
+    assert.equal(bodies[2].messages[0].content, CHARACTER_SHADER_SYSTEM_PROMPT);
+  }
+
+  // Hard Stage 0 failures stop after 1 call
+  for (
+    const tc of [
+      {
+        expectedCode: "AUTH",
+        fn: async () =>
+          new Response(JSON.stringify({ error: { message: "bad" } }), { status: 401 }),
+      },
+      {
+        expectedCode: "RATE_LIMIT",
+        fn: async () =>
+          new Response(JSON.stringify({ error: { message: "slow" } }), { status: 429 }),
+      },
+      {
+        expectedCode: "NETWORK",
+        fn: async () => {
+          throw new Error("boom");
+        },
+      },
+      {
+        expectedCode: "TIMEOUT",
+        fn: async () => {
+          const err = new Error("Aborted");
+          err.name = "AbortError";
+          throw err;
+        },
+      },
+    ]
+  ) {
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon owl",
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async () => {
+        calls++;
+        return await tc.fn();
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, tc.expectedCode);
+    assert.equal(calls, 1);
+  }
+
+  // Abort during Stage 0 stops before Stage 1
+  {
+    const ac = new AbortController();
+    const stages = [];
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon owl",
+      signal: ac.signal,
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: NO_PAUSE_PACER,
+      fetchFn: async () => {
+        calls++;
+        ac.abort();
+        return new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "ABORTED");
+    assert.equal(calls, 1);
+    assert.deepEqual(stages, ["classifying"]);
+  }
+
+  // Abort during sleep between Stage 0 and Stage 1 stops before Stage 1
+  {
+    const ac = new AbortController();
+    const pacer = makeClockPacer(() => ac.abort());
+    const stages = [];
+    let calls = 0;
+    const res = await generateShader({
+      config: baseCfg,
+      prompt: "Neon owl",
+      signal: ac.signal,
+      onStageChange: (stage) => stages.push(stage),
+      requestPacer: pacer,
+      fetchFn: async () => {
+        calls++;
+        return new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
+          status: 200,
+        });
+      },
+    });
+    assert.equal(res.ok, false);
+    if (!res.ok) assert.equal(res.code, "ABORTED");
+    assert.equal(calls, 1);
+    assert.deepEqual(stages, ["classifying", "sleeping"]);
   }
 });

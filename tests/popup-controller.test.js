@@ -138,7 +138,6 @@ function createPopupEnv(options = {}) {
     "custom-prompt",
     "custom-prompt-count",
     "custom-presets",
-    "custom-prompt-mode",
     "custom-generate-btn",
     "custom-cancel-btn",
     "custom-revert-btn",
@@ -1977,13 +1976,13 @@ Deno.test("popup #site-access-bar enables unlisted HTTPS sites synchronously, sw
   }
 });
 
-Deno.test("Popup displays sleeping status on init and transitions refining -> sleeping -> generating via storage.onChanged", async () => {
+Deno.test("Popup displays classifying status on init and transitions classifying -> sleeping -> refining -> sleeping -> generating via storage.onChanged", async () => {
   const env = createPopupEnv({
     initialLocal: {
       [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", apiKey: "sk-test" },
       [CUSTOM_GEN_STATE_KEY]: {
-        status: "sleeping",
-        requestId: "req-sleep-1",
+        status: "classifying",
+        requestId: "req-cls-1",
         attempt: 1,
         error: "",
         candidateGlsl: "",
@@ -1994,8 +1993,11 @@ Deno.test("Popup displays sleeping status on init and transitions refining -> sl
   });
 
   await env.ctrl.init();
-  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
-  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
+  assert.equal(
+    env.elements.get("custom-gen-status").textContent,
+    "Detecting avatar style (character or scene)...",
+  );
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Analyzing...");
   assert.equal(env.elements.get("custom-generate-btn").disabled, true);
   assert.equal(env.elements.get("custom-cancel-btn").hidden, false);
 
@@ -2014,6 +2016,10 @@ Deno.test("Popup displays sleeping status on init and transitions refining -> sl
       },
     });
   };
+
+  emitGenState("sleeping");
+  assert.equal(env.elements.get("custom-gen-status").textContent, "Sleeping...");
+  assert.equal(env.elements.get("custom-generate-btn").textContent, "Sleeping...");
 
   emitGenState("refining");
   assert.equal(
@@ -2036,7 +2042,7 @@ Deno.test("Popup displays sleeping status on init and transitions refining -> sl
   env.win.dispatchEvent("pagehide");
 });
 
-Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode across storage changes and reset", async () => {
+Deno.test("popup omits promptMode on generate, persists inferred promptMode on activation, and forwards it on compile repair", async () => {
   const sentMessages = [];
   let failFirstCompile = true;
   const env = createPopupEnv({
@@ -2046,7 +2052,7 @@ Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode acr
       custom: {
         ...DEFAULT_AVATAR_SETTINGS.custom,
         prompt: "Neon canyon",
-        promptMode: "scene",
+        promptMode: "character",
       },
     },
     initialLocal: {
@@ -2066,9 +2072,18 @@ Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode acr
     },
     sendRuntimeMessage: async (msg) => {
       sentMessages.push(msg);
-      if (msg.type === "GENERATE_CUSTOM_SHADER" || msg.type === "REPAIR_CUSTOM_SHADER") {
+      if (msg.type === "GENERATE_CUSTOM_SHADER") {
         return {
           ok: true,
+          promptMode: "scene",
+          glsl:
+            "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}",
+        };
+      }
+      if (msg.type === "REPAIR_CUSTOM_SHADER") {
+        return {
+          ok: true,
+          promptMode: msg.promptMode,
           glsl:
             "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}",
         };
@@ -2078,91 +2093,23 @@ Deno.test("popup hydrates, persists, forwards, and syncs #custom-prompt-mode acr
   });
 
   await env.ctrl.init();
-  const modeEl = env.elements.get("custom-prompt-mode");
-  assert.equal(modeEl.value, "scene");
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
-
-  // Changing dropdown persists custom.promptMode
-  modeEl.value = "character";
-  modeEl.dispatchEvent("change");
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
-  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "character");
-
-  // Generating and compile-triggered repair both forward the currently selected promptMode
-  modeEl.value = "scene";
-  modeEl.dispatchEvent("change");
-  await new Promise((r) => setTimeout(r, 0));
   await env.elements.get("custom-generate-btn").dispatchEvent("click");
   await new Promise((r) => setTimeout(r, 0));
+
   const genMsg = sentMessages.find((m) => m.type === "GENERATE_CUSTOM_SHADER");
   assert.ok(genMsg, "Expected GENERATE_CUSTOM_SHADER message");
-  assert.equal(genMsg.promptMode, "scene");
+  assert.equal("promptMode" in genMsg, false);
+
   const repairMsg = sentMessages.find((m) => m.type === "REPAIR_CUSTOM_SHADER");
   assert.ok(repairMsg, "Expected REPAIR_CUSTOM_SHADER message");
   assert.equal(repairMsg.promptMode, "scene");
 
-  // External storage.onChanged updates dropdown in sync
-  env.triggerStorageChange({
-    [AVATAR_STORAGE_KEY]: {
-      newValue: {
-        ...DEFAULT_AVATAR_SETTINGS,
-        custom: { ...DEFAULT_AVATAR_SETTINGS.custom, promptMode: "character" },
-        _updatedAt: 99,
-      },
-    },
-  });
-  assert.equal(modeEl.value, "character");
-
-  // Set back to scene, then Reset Defaults returns dropdown to character
-  modeEl.value = "scene";
-  modeEl.dispatchEvent("change");
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(modeEl.value, "scene");
-
-  const resetBtn = env.elements.get("reset-defaults-btn");
-  await resetBtn.dispatchEvent("click");
-  await resetBtn.dispatchEvent("click");
-  await new Promise((r) => setTimeout(r, 0));
-  assert.equal(modeEl.value, "character");
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
-
-  env.win.dispatchEvent("pagehide");
-});
-
-Deno.test("popup starter chip click syncs and persists custom.promptMode", async () => {
-  const env = createPopupEnv({
-    initialStored: {
-      ...DEFAULT_AVATAR_SETTINGS,
-      shader: "custom",
-      custom: {
-        ...DEFAULT_AVATAR_SETTINGS.custom,
-        promptMode: "character",
-      },
-    },
-  });
-
-  await env.ctrl.init();
-  const presetsEl = env.elements.get("custom-presets");
-  const promptEl = env.elements.get("custom-prompt");
-  const modeEl = env.elements.get("custom-prompt-mode");
-
-  const scenePrompt =
-    "Synthwave desert canyon highway racing toward a glowing sliced sunset with neon grid floor and mountain peaks pulsing to voice";
-  presetsEl.dispatchEvent("click", {
-    target: {
-      dataset: { prompt: scenePrompt, promptMode: "scene" },
-      getAttribute: (name) =>
-        name === "data-prompt" ? scenePrompt : name === "data-prompt-mode" ? "scene" : null,
-    },
-  });
-  await new Promise((r) => setTimeout(r, 0));
-
-  assert.equal(promptEl.value, scenePrompt);
-  assert.equal(modeEl.value, "scene");
   assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
   assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "scene");
 
+  // Starter chip click fills prompt without mutating stored promptMode
+  const presetsEl = env.elements.get("custom-presets");
+  const promptEl = env.elements.get("custom-prompt");
   const charPrompt =
     "Geometric cybernetic neon fox mask floating in dark space, glowing cyan whiskers pulsing to voice";
   presetsEl.dispatchEvent("click", {
@@ -2173,11 +2120,61 @@ Deno.test("popup starter chip click syncs and persists custom.promptMode", async
     },
   });
   await new Promise((r) => setTimeout(r, 0));
-
   assert.equal(promptEl.value, charPrompt);
-  assert.equal(modeEl.value, "character");
-  assert.equal(env.ctrl.getSettings().custom.promptMode, "character");
-  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "character");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
+
+  env.win.dispatchEvent("pagehide");
+});
+
+Deno.test("popup reopen with stored ready candidate and promptMode scene forwards scene to compile repair and persists it", async () => {
+  const sentMessages = [];
+  let failFirstCompile = true;
+  const readyGlsl =
+    "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(1.0);}";
+  const env = createPopupEnv({
+    initialStored: {
+      ...DEFAULT_AVATAR_SETTINGS,
+      shader: "custom",
+      custom: {
+        ...DEFAULT_AVATAR_SETTINGS.custom,
+        promptMode: "character",
+      },
+    },
+    initialLocal: {
+      [LLM_CONFIG_STORAGE_KEY]: { provider: "openai", apiKey: "sk-test" },
+      [CUSTOM_GEN_STATE_KEY]: {
+        status: "ready",
+        requestId: "req-ready-scene",
+        attempt: 1,
+        error: "",
+        candidateGlsl: readyGlsl,
+        prompt: "Synthwave canyon",
+        promptMode: "scene",
+        updatedAt: 50,
+      },
+    },
+    customCompileHandler: () => {
+      if (failFirstCompile) {
+        failFirstCompile = false;
+        return { ok: false, error: "syntax error" };
+      }
+      return { ok: true, error: null };
+    },
+    sendRuntimeMessage: async (msg) => {
+      sentMessages.push(msg);
+      if (msg.type === "REPAIR_CUSTOM_SHADER") {
+        return { ok: true, glsl: readyGlsl, promptMode: msg.promptMode };
+      }
+      return { ok: true };
+    },
+  });
+
+  await env.ctrl.init();
+  const repairMsg = sentMessages.find((m) => m.type === "REPAIR_CUSTOM_SHADER");
+  assert.ok(repairMsg, "Expected REPAIR_CUSTOM_SHADER message");
+  assert.equal(repairMsg.promptMode, "scene");
+  assert.equal(env.ctrl.getSettings().custom.promptMode, "scene");
+  assert.equal(env.syncMem.get(AVATAR_STORAGE_KEY)?.custom?.promptMode, "scene");
 
   env.win.dispatchEvent("pagehide");
 });
