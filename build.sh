@@ -5,19 +5,19 @@ usage() {
   cat <<'EOF'
 Usage: ./build.sh [options] [target ...]
 
-Delegates to ./build-pwa.sh and ./build-extension.sh.
+Delegates to ./build-pwa.sh, ./build-extension.sh, and ./build-safari.sh.
 
 Targets (defaults to 'all' when none specified):
-  all           Build the offline PWA and all browser extension targets
+  all           Build cross-platform targets (PWA, Chrome/CWS, Firefox) without Safari
   pwa           Build the offline PWA via ./build-pwa.sh
-  extensions    Build all browser extension targets via ./build-extension.sh
+  extensions    Build Chrome/CWS and Firefox extension targets via ./build-extension.sh
   extension     Rebuild unpacked Chrome/Edge/Brave/Arc extension/ bundle (alias: chrome)
   cws           Package Chrome Web Store release zip + store assets (dist/cws/)
   firefox       Build Firefox 140+ MV3 bundle + AMO-audited .xpi (dist/firefox/)
   firefox-lint  Lint dist/firefox/web-extension with web-ext via npx
-  safari        Build Safari Web Extension bundle (+ Xcode project unless --no-xcode)
+  safari        Build Safari Web Extension bundle via ./build-safari.sh
   safari-xcode  Alias for safari (generates safari/Shader Avatar/ Xcode project)
-  safari-app    Build unsigned macOS Debug Shader Avatar.app via xcodebuild
+  safari-app    Build unsigned macOS Debug Shader Avatar.app via ./build-safari.sh
 
 Options (forwarded to ./build-pwa.sh):
   --serve                Build targets and serve dist/pwa/ locally (http://localhost:<port>/)
@@ -25,28 +25,34 @@ Options (forwarded to ./build-pwa.sh):
   --subpath <path>       Mount dist/pwa/ at /<path>/ when used with --serve
 
 Options (forwarded to ./build-extension.sh):
-  --no-xcode             Skip xcrun safari-web-extension-converter during safari/all
-  --safari-app           Also build unsigned macOS Debug .app after safari/all
-  --derived-data <path>  Override xcodebuild -derivedDataPath
   --lint                 Also run web-ext lint after firefox/all
+
+Options (forwarded to ./build-safari.sh):
+  --no-xcode             Skip xcrun safari-web-extension-converter during safari
+  --safari-app           Also build unsigned macOS Debug .app after safari
+  --derived-data <path>  Override xcodebuild -derivedDataPath
+  --bundle-id <id>       Override bundle identifier for safari / safari-xcode
   -h, --help             Show this help message and exit
 
 Dedicated scripts:
   ./build-pwa.sh [options]
   ./build-extension.sh [options] [target ...]
+  ./build-safari.sh [options] [target ...]
 
 Examples:
   ./build.sh
   ./build.sh --serve
   ./build.sh --serve --port 4173
   ./build.sh pwa
-  ./build.sh extensions --no-xcode
+  ./build.sh extensions
   ./build.sh firefox --lint
+  ./build.sh safari --no-xcode
 EOF
 }
 
 RUN_PWA=0
 RUN_EXT=0
+RUN_SAFARI=0
 TARGETS_SET=0
 EXT_ALL=0
 SERVE=0
@@ -56,6 +62,8 @@ PWA_PORT_SET=0
 PWA_SUBPATH_SET=0
 EXT_OPTS=()
 EXT_TARGETS=()
+SAFARI_OPTS=()
+SAFARI_TARGETS=()
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -108,8 +116,12 @@ while [[ $# -gt 0 ]]; do
       PWA_OPTS+=("$1")
       shift
       ;;
-    --no-xcode|--safari-app|--lint)
+    --lint)
       EXT_OPTS+=("$1")
+      shift
+      ;;
+    --no-xcode|--safari-app)
+      SAFARI_OPTS+=("$1")
       shift
       ;;
     --derived-data)
@@ -117,7 +129,7 @@ while [[ $# -gt 0 ]]; do
         echo "Error: --derived-data requires a directory path." >&2
         exit 1
       fi
-      EXT_OPTS+=("$1" "$2")
+      SAFARI_OPTS+=("$1" "$2")
       shift 2
       ;;
     --derived-data=*)
@@ -126,7 +138,24 @@ while [[ $# -gt 0 ]]; do
         echo "Error: --derived-data requires a directory path." >&2
         exit 1
       fi
-      EXT_OPTS+=("$1")
+      SAFARI_OPTS+=("$1")
+      shift
+      ;;
+    --bundle-id)
+      if [[ $# -lt 2 || -z "$2" ]]; then
+        echo "Error: --bundle-id requires a non-empty bundle identifier." >&2
+        exit 1
+      fi
+      SAFARI_OPTS+=("$1" "$2")
+      shift 2
+      ;;
+    --bundle-id=*)
+      val="${1#--bundle-id=}"
+      if [[ -z "$val" ]]; then
+        echo "Error: --bundle-id requires a non-empty bundle identifier." >&2
+        exit 1
+      fi
+      SAFARI_OPTS+=("$1")
       shift
       ;;
     -*)
@@ -152,10 +181,16 @@ while [[ $# -gt 0 ]]; do
       EXT_ALL=1
       shift
       ;;
-    extension|chrome|cws|firefox|firefox-lint|safari|safari-xcode|safari-app)
+    extension|chrome|cws|firefox|firefox-lint)
       TARGETS_SET=1
       RUN_EXT=1
       EXT_TARGETS+=("$1")
+      shift
+      ;;
+    safari|safari-xcode|safari-app)
+      TARGETS_SET=1
+      RUN_SAFARI=1
+      SAFARI_TARGETS+=("$1")
       shift
       ;;
     *)
@@ -172,13 +207,18 @@ if [[ "$TARGETS_SET" -eq 0 ]]; then
   EXT_ALL=1
 fi
 
-if [[ "$RUN_PWA" -eq 1 && "$RUN_EXT" -eq 0 && ${#EXT_OPTS[@]} -gt 0 ]]; then
-  echo "Error: extension options (${EXT_OPTS[*]}) cannot be used with the 'pwa' target alone. Use ./build-extension.sh for extension builds." >&2
+if [[ "$RUN_EXT" -eq 0 && ${#EXT_OPTS[@]} -gt 0 ]]; then
+  echo "Error: extension options (${EXT_OPTS[*]}) require an extension target. Use ./build-extension.sh for extension builds." >&2
   exit 1
 fi
 
-if [[ "$RUN_PWA" -eq 0 && "$RUN_EXT" -eq 1 && ${#PWA_OPTS[@]} -gt 0 ]]; then
-  echo "Error: PWA options (${PWA_OPTS[*]}) cannot be used with extension-only targets. Include the 'pwa' target or use ./build-pwa.sh." >&2
+if [[ "$RUN_PWA" -eq 0 && ${#PWA_OPTS[@]} -gt 0 ]]; then
+  echo "Error: PWA options (${PWA_OPTS[*]}) require the 'pwa' target. Include 'pwa' or use ./build-pwa.sh." >&2
+  exit 1
+fi
+
+if [[ "$RUN_SAFARI" -eq 0 && ${#SAFARI_OPTS[@]} -gt 0 ]]; then
+  echo "Error: Safari options (${SAFARI_OPTS[*]}) require an explicit Safari target. Run './build.sh safari ...' or use ./build-safari.sh." >&2
   exit 1
 fi
 
@@ -222,10 +262,28 @@ run_extensions() {
   fi
 }
 
-# When serving, finish extension builds first so build-pwa.sh --serve blocks last.
+run_safari() {
+  local safari_args=()
+  if [[ ${#SAFARI_OPTS[@]} -gt 0 ]]; then
+    safari_args+=("${SAFARI_OPTS[@]}")
+  fi
+  if [[ ${#SAFARI_TARGETS[@]} -gt 0 ]]; then
+    safari_args+=("${SAFARI_TARGETS[@]}")
+  fi
+  if [[ ${#safari_args[@]} -gt 0 ]]; then
+    "$ROOT_DIR/build-safari.sh" "${safari_args[@]}"
+  else
+    "$ROOT_DIR/build-safari.sh"
+  fi
+}
+
+# When serving, finish extension and Safari builds first so build-pwa.sh --serve blocks last.
 if [[ "$SERVE" -eq 1 ]]; then
   if [[ "$RUN_EXT" -eq 1 ]]; then
     run_extensions
+  fi
+  if [[ "$RUN_SAFARI" -eq 1 ]]; then
+    run_safari
   fi
   if [[ "$RUN_PWA" -eq 1 ]]; then
     exec "$ROOT_DIR/build-pwa.sh" "${PWA_OPTS[@]}"
@@ -236,5 +294,8 @@ else
   fi
   if [[ "$RUN_EXT" -eq 1 ]]; then
     run_extensions
+  fi
+  if [[ "$RUN_SAFARI" -eq 1 ]]; then
+    run_safari
   fi
 fi

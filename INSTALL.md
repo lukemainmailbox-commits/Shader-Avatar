@@ -18,7 +18,7 @@ This guide covers installing **Shader Avatar** directly from the **Chrome Web St
 
 ## Prerequisites
 
-- **Deno:** Required for all builds. The helper scripts (`./build-pwa.sh`, `./build-extension.sh`, and `./build.sh`) invoke Deno directly with zero npm dependencies.
+- **Deno:** Required for all builds. The helper scripts (`./build-pwa.sh`, `./build-extension.sh`, `./build-safari.sh`, and `./build.sh`) invoke Deno directly with zero npm dependencies.
 - **Python 3 or Node.js (`npx`):** Used by `./build-pwa.sh --serve` and `./run.sh` to serve the local PWA over HTTP, and optionally by `--lint` for `web-ext lint`.
 - **Xcode (macOS only):** Required only for generating and running the Safari Web Extension wrapper project.
 
@@ -89,13 +89,13 @@ To test subpath-hosted behavior locally before pushing:
 
 | Command | Equivalent Deno script | Output |
 | :--- | :--- | :--- |
-| `./build-extension.sh` (or `all`) | `package-cws.js` + `build-firefox.js` + `build-safari.js` | `extension/`, `dist/{cws,firefox,safari}/`, `safari/Shader Avatar/` |
+| `./build-extension.sh` (or `all`) | `package-cws.js` + `build-firefox.js` | `extension/`, `dist/{cws,firefox}/` |
 | `./build-extension.sh chrome` (or `extension`) | `deno run --allow-read --allow-write scripts/build-extension.js` | `extension/` |
 | `./build-extension.sh cws` | `deno run --allow-read --allow-write scripts/package-cws.js` | `dist/cws/` |
 | `./build-extension.sh firefox` | `deno run --allow-read --allow-write scripts/build-firefox.js` | `dist/firefox/web-extension/` + `.xpi` |
-| `./build-extension.sh safari --no-xcode` | `deno run --allow-read --allow-write --allow-run scripts/build-safari.js --no-xcode` | `dist/safari/web-extension/` |
-| `./build-extension.sh safari-xcode` (or `safari`) | `deno run --allow-read --allow-write --allow-run scripts/build-safari.js` | `safari/Shader Avatar/` Xcode project |
-| `./build-extension.sh safari-app` | `xcodebuild` (unsigned macOS Debug `.app`) | `/tmp/shader-avatar-xcode-derived/Build/Products/Debug/Shader Avatar.app` |
+| `./build-safari.sh --no-xcode` | `deno run --allow-read --allow-write scripts/build-safari.js --no-xcode` | `dist/safari/web-extension/` |
+| `./build-safari.sh` (or `safari-xcode`) | `deno run --allow-read --allow-write --allow-run scripts/build-safari.js` | `safari/Shader Avatar/` Xcode project |
+| `./build-safari.sh app` (or `safari-app`) | `xcodebuild` (unsigned macOS Debug `.app`) | `/tmp/shader-avatar-xcode-derived/Build/Products/Debug/Shader Avatar.app` |
 
 ### Chrome / Edge / Brave / Arc
 
@@ -147,7 +147,7 @@ For a persistent local debug or self-distributed install, follow Mozilla's [Inst
 
 1. Generate the Xcode wrapper project (requires macOS + Xcode; optionally set `SAFARI_BUNDLE_ID=com.yourcompany.shaderavatar`):
    ```bash
-   ./build-extension.sh safari-xcode
+   ./build-safari.sh safari-xcode
    ```
 2. Open `safari/Shader Avatar/Shader Avatar.xcodeproj` in Xcode and run the **Shader Avatar (macOS)** scheme.
 3. In Safari, open **Settings → Advanced** and enable **Show features for web developers**.
@@ -157,7 +157,7 @@ For a persistent local debug or self-distributed install, follow Mozilla's [Inst
 
 ### Updating a Local Extension
 
-Rebuild with `./build-extension.sh <target>`, then:
+Rebuild with `./build-extension.sh <target>` (or `./build-safari.sh` for Safari), then:
 - **Chrome / Edge / Brave / Arc:** Click **Reload** on the **Shader Avatar** card in `chrome://extensions`.
 - **Firefox:**
   - Temporary add-on: click **Reload** on the temporary add-on in `about:debugging#/runtime/this-firefox`.

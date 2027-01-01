@@ -269,18 +269,20 @@ Generated build outputs (`extension/lib/`, `extension/page-bridge.js`, `extensio
 # Run standalone web app locally (http://localhost:8123/)
 ./run.sh
 
-# Build offline PWA and all extension targets
+# Build offline PWA and cross-platform extension targets (excludes Safari)
 ./build.sh
 
 # Build offline PWA bundle only (src/pwa/icons/, dist/pwa/ with stamped dist/pwa/sw.js)
 ./build-pwa.sh
 
-# Build browser extension targets (cws, firefox, safari)
+# Build browser extension targets (cws, firefox)
 ./build-extension.sh
 ./build-extension.sh extension        # Unpacked Chrome/Edge/Brave/Arc (extension/)
 ./build-extension.sh cws              # Chrome Web Store ZIP + audit + assets (dist/cws/)
 ./build-extension.sh firefox --lint   # Firefox 140+ .xpi + audit (+ optional web-ext lint)
-./build-extension.sh safari           # Safari bundle + Xcode project (add --no-xcode or --safari-app)
+
+# Build Safari Web Extension (bundle + Xcode project on macOS)
+./build-safari.sh                     # Add --no-xcode or --safari-app
 
 # Format, lint, type-check, and run all 38 Deno test suites
 ./format.sh --check
@@ -292,7 +294,7 @@ deno lint
 ```
 
 ### Release Verification Checklist
-1. **Automated Gates**: `./format.sh --check`, `deno lint`, `deno check`, and all 38 Deno test suites (`./test.sh`) pass with 0 failures (matching macOS `.github/workflows/pr-checks.yml`); `auditExtensionForCws` (including broad static match rejection) and `auditExtensionForFirefox` pass with SHA-256 checksums matching `release-manifest.json`.
+1. **Automated Gates**: `./format.sh --check`, `deno lint`, `deno check`, and all 38 Deno test suites (`./test.sh`) pass with 0 failures (matching Ubuntu `.github/workflows/pr-checks.yml`); `auditExtensionForCws` (including broad static match rejection) and `auditExtensionForFirefox` pass with SHA-256 checksums matching `release-manifest.json`.
 2. **Isolation & Bundle Hygiene**: `extension/page-bridge.js` excludes `src/llm/*` and `src/audio-capture.js`; API keys and custom call sites never appear in `storage.sync` or exported JSON; tracked `src/pwa/sw.js` stays unchanged by builds; `dist/` outputs exclude `tests/`, `.git/`, and `.DS_Store`.
 3. **Live Browser Checks (Chrome, Firefox, Safari)**:
    - Built-in 13 call-site patterns plus on-demand **Enable on `<host>`** → **Reload Tab** and **Setup & Privacy → Custom Call Sites** removal/revocation.

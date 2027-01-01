@@ -8,10 +8,10 @@
 
 | Marketplace | Browsers Covered | Build Command | Release Artifact | Developer Account Fee | Price to Users | Required Public URLs / IDs |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Chrome Web Store** | Chrome, Brave, Arc, Opera, Vivaldi | `./build-extension.sh cws` | `dist/cws/shader-avatar-cws-v1.0.5.zip` | $5 one-time registration | Free | HTTPS Privacy Policy URL |
-| **Firefox Add-ons (AMO)** | Firefox `140.0+` | `./build-extension.sh firefox --lint` | `dist/firefox/shader-avatar-firefox-v1.0.2.xpi` + `dist/firefox/shader-avatar-firefox-v1.0.2-source.zip` | Free ($0) | Free | Permanent `gecko.id`, HTTPS Privacy Policy URL, source archive |
-| **Apple App Store (Safari)** | Safari `16.4+` (macOS & optionally iOS/iPadOS) | `SAFARI_BUNDLE_ID=... ./build-extension.sh safari` | `safari/Shader Avatar/Shader Avatar.xcodeproj` (built from `dist/safari/web-extension/`) | $99/year (Apple Developer Program) | Free ($0.00 tier) | Unique Bundle ID, HTTPS Privacy Policy & Support URLs |
-| **Microsoft Edge Add-ons *(Optional)*** | Microsoft Edge | `./build-extension.sh cws` (reuses CWS ZIP) | `dist/cws/shader-avatar-cws-v1.0.5.zip` | Free ($0) | Free | HTTPS Privacy Policy URL |
+| **Chrome Web Store** | Chrome, Brave, Arc, Opera, Vivaldi | `./build-extension.sh cws` | `dist/cws/shader-avatar-cws-v1.0.4.zip` | $5 one-time registration | Free | HTTPS Privacy Policy URL |
+| **Firefox Add-ons (AMO)** | Firefox `140.0+` | `./build-extension.sh firefox --lint` | `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` | Free ($0) | Free | Permanent `gecko.id`, HTTPS Privacy Policy URL, source archive |
+| **Apple App Store (Safari)** | Safari `16.4+` (macOS & optionally iOS/iPadOS) | `SAFARI_BUNDLE_ID=... ./build-safari.sh` | `safari/Shader Avatar/Shader Avatar.xcodeproj` (built from `dist/safari/web-extension/`) | $99/year (Apple Developer Program) | Free ($0.00 tier) | Unique Bundle ID, HTTPS Privacy Policy & Support URLs |
+| **Microsoft Edge Add-ons *(Optional)*** | Microsoft Edge | `./build-extension.sh cws` (reuses CWS ZIP) | `dist/cws/shader-avatar-cws-v1.0.4.zip` | Free ($0) | Free | HTTPS Privacy Policy URL |
 
 ---
 
@@ -38,9 +38,10 @@ Complete these checks once before submitting to any store:
 
 4. **Build all extension artifacts**
    ```bash
-   ./build-extension.sh
+   ./build-extension.sh   # Chrome/CWS and Firefox
+   ./build-safari.sh      # Safari (macOS + Xcode)
    ```
-   Or build individual targets (`cws`, `firefox --lint`, `safari`). Verify the generated files and SHA-256 checksums in:
+   Or build individual targets (`./build-extension.sh cws`, `./build-extension.sh firefox --lint`, `./build-safari.sh`). Verify the generated files and SHA-256 checksums in:
    - [`dist/cws/release-manifest.json`](./dist/cws/release-manifest.json)
    - [`dist/firefox/release-manifest.json`](./dist/firefox/release-manifest.json)
    - [`dist/safari/release-manifest.json`](./dist/safari/release-manifest.json)
@@ -149,11 +150,11 @@ Complete these checks once before submitting to any store:
 
 2. **Build the Safari Web Extension and generate the Xcode project**
    ```bash
-   SAFARI_BUNDLE_ID=com.<yourdomain>.shaderavatar ./build-extension.sh safari
+   SAFARI_BUNDLE_ID=com.<yourdomain>.shaderavatar ./build-safari.sh
    ```
    > **Overwrite warning:** [`scripts/build-safari.js`](./scripts/build-safari.js) invokes `xcrun safari-web-extension-converter --force`, which overwrites `safari/Shader Avatar/`. Once you customize signing, plists, or icons in Xcode, either back up your project changes or refresh only the web extension bundle with:
    > ```bash
-   > ./build-extension.sh safari --no-xcode
+   > ./build-safari.sh --no-xcode
    > ```
    > and sync the updated files from `dist/safari/web-extension/` into `safari/Shader Avatar/Shared (Extension)/Resources/`.
 
@@ -200,6 +201,7 @@ Edge users can already install directly from the Chrome Web Store, or you can pu
    deno test --allow-read
    deno check src/*.js src/pwa/*.js src/shaders/*.js src/llm/*.js src/extension/*.js scripts/*.js
    ./build-extension.sh
+   ./build-safari.sh      # Safari (macOS + Xcode)
    ```
 3. Verify the updated checksums in `dist/cws/release-manifest.json`, `dist/firefox/release-manifest.json`, and `dist/safari/release-manifest.json`.
 4. Upload the new packages to each marketplace (for AMO, upload the freshly regenerated `dist/firefox/shader-avatar-firefox-v<version>-source.zip` alongside the `.xpi`).
