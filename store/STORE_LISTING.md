@@ -1,6 +1,6 @@
 # Chrome Web Store Listing & Submission Guide
 
-Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.4.zip`.
+Copy and paste the fields below directly into the **Chrome Web Store Developer Dashboard** when publishing `dist/cws/shader-avatar-cws-v1.0.5.zip`.
 
 ---
 
@@ -107,6 +107,6 @@ Include these instructions in the **Testing Instructions** field on the Privacy 
 
 | Dashboard Field | File in Repository | Specification |
 | --- | --- | --- |
-| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.4.zip` | MV3 root `manifest.json`, policy-audited |
+| **Package ZIP** | `dist/cws/shader-avatar-cws-v1.0.5.zip` | MV3 root `manifest.json`, policy-audited |
 | **Store Icon** | `store/assets/store-icon-128x128.png` | `128×128` PNG (96×96 artwork + 16px safe padding) |
 | **Privacy Policy** | `store/privacy-policy.html` (host over HTTPS) | Zero data collection, MV3 Limited Use compliant |
