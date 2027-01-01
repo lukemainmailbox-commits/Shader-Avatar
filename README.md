@@ -4,6 +4,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-v1.0.4-4285F4.svg)](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox_Add--ons-v1.0.1-FF7139.svg)](https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/)
 
 **Shader Avatar** is an open-source (MIT) browser extension (**Shader Avatar: Real-time Video Avatar**) that replaces or augments your webcam in web-based voice and video calls with real-time, audio-reactive **WebGL2 (GLSL ES 3.00)** avatars—no OS virtual camera drivers, no accounts, and no cloud servers. It ships alongside a companion zero-build offline Progressive Web App (PWA) and live sandbox that share the same rendering, audio, camera, and custom-shader engine.
 
@@ -38,7 +39,7 @@ All four modes run inside both the **Shader Avatar** browser extension and the c
 The **Shader Avatar: Real-time Video Avatar** Manifest V3 extension (`extension/`) streams any of the four avatar modes directly into outgoing WebRTC video and audio calls:
 
 - **Chrome / Edge / Brave / Arc / Opera / Vivaldi:** **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)** (`v1.0.4`; initial launch December 25, 2026).
-- **Firefox `140+`:** AMO-audited MV3 `.xpi` package (`v1.0.1`) built into `dist/firefox/`.
+- **Firefox `140+`:** **Live on [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/)** (`v1.0.1`; AMO-audited MV3 `.xpi` package built into `dist/firefox/`).
 - **Safari `16.4+` / `18+`:** macOS/iOS Web Extension bundle and Xcode project generated in `dist/safari/` and `safari/`.
 
 ### Call Modes, Controls & Permissions
