@@ -5,7 +5,7 @@ const ROOT_URL = new URL("../", import.meta.url);
 
 export const DEFAULT_GECKO_ID = "shader-avatar@luke-morgan.com";
 export const MIN_FIREFOX_VERSION = "140.0";
-export const FIREFOX_EXTENSION_VERSION = "1.0.1";
+export const FIREFOX_EXTENSION_VERSION = "1.0.2";
 export const FIREFOX_MAX_NAME_LENGTH = 45;
 export const AMO_SOURCE_REQUIRED_SCRIPTS = Object.freeze([
   "scripts/build-extension.js",

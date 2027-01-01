@@ -4,7 +4,7 @@ This guide covers installing **Shader Avatar** directly from the **Chrome Web St
 
 ## Chrome Web Store (Recommended — Live Install)
 
-**Shader Avatar** (**Shader Avatar: Real-time Video Avatar**, `v1.0.4`; initial launch **December 25, 2026**) is live on the Chrome Web Store. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
+**Shader Avatar** (**Shader Avatar: Real-time Video Avatar**, `v1.0.5`; initial launch **December 25, 2026**) is live on the Chrome Web Store. It supports **Chrome, Microsoft Edge, Brave, Arc, Opera, and Vivaldi (`111+`)** with no local build tools or Developer Mode required.
 
 - **Store listing:** [https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)
 
@@ -116,26 +116,26 @@ To test subpath-hosted behavior locally before pushing:
    ```bash
    ./build-extension.sh firefox
    ```
-   This outputs both the unpacked extension (`dist/firefox/web-extension/`) and the `.xpi` package (`dist/firefox/shader-avatar-firefox-v1.0.1.xpi`), with the required `browser_specific_settings.gecko.id` (`shader-avatar@luke-morgan.com`) already configured.
+   This outputs both the unpacked extension (`dist/firefox/web-extension/`) and the `.xpi` package (`dist/firefox/shader-avatar-firefox-v1.0.2.xpi`), with the required `browser_specific_settings.gecko.id` (`shader-avatar@luke-morgan.com`) already configured.
 
 #### Option A: Temporary Debug Load (`about:debugging`)
 
 Works on any Firefox edition without signing, and is automatically removed when Firefox restarts.
 
 1. Open `about:debugging#/runtime/this-firefox`.
-2. Click **Load Temporary Add-on…** and select `dist/firefox/web-extension/manifest.json` (or `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`).
+2. Click **Load Temporary Add-on…** and select `dist/firefox/web-extension/manifest.json` (or `dist/firefox/shader-avatar-firefox-v1.0.2.xpi`).
 
 #### Option B: Install from File (`.xpi`) via `about:addons`
 
 For a persistent local debug or self-distributed install, follow Mozilla's [Installing self-distributed extensions](https://extensionworkshop.com/documentation/publish/install-self-distributed/) workflow:
 
 - **Signing requirement:**
-  - **Local unsigned debug `.xpi` (Firefox Developer Edition, Nightly, or ESR):** Open `about:config` and set `xpinstall.signatures.required` to `false` so Firefox allows installing the unsigned local `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`. Standard Firefox Release and Beta ignore this preference and require a Mozilla-signed `.xpi`.
-  - **Standard Firefox Release / Beta (self-distributed `.xpi`):** Submit `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` to the AMO Developer Hub as an **Unlisted** add-on (or run `web-ext sign --channel=unlisted`) to obtain a signed `.xpi` before installing from file.
+  - **Local unsigned debug `.xpi` (Firefox Developer Edition, Nightly, or ESR):** Open `about:config` and set `xpinstall.signatures.required` to `false` so Firefox allows installing the unsigned local `dist/firefox/shader-avatar-firefox-v1.0.2.xpi`. Standard Firefox Release and Beta ignore this preference and require a Mozilla-signed `.xpi`.
+  - **Standard Firefox Release / Beta (self-distributed `.xpi`):** Submit `dist/firefox/shader-avatar-firefox-v1.0.2.xpi` to the AMO Developer Hub as an **Unlisted** add-on (or run `web-ext sign --channel=unlisted`) to obtain a signed `.xpi` before installing from file.
 
 1. Open **Add-ons and themes** (`about:addons`) in Firefox.
 2. Click the **gear icon** (settings/tools menu) in the upper-right corner and select **Install Add-on From File…**.
-3. Browse to and select `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` (or your AMO-signed `.xpi`).
+3. Browse to and select `dist/firefox/shader-avatar-firefox-v1.0.2.xpi` (or your AMO-signed `.xpi`).
 4. Review the permissions prompt and click **Add**.
 
 #### After Installing

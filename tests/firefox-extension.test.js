@@ -850,9 +850,9 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
     short_name: "ShaderAvatar",
     description:
       "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
-    version: "1.0.4",
+    version: "1.0.5",
     action: { default_title: "Shader Avatar" },
-    version_name: "1.0.4",
+    version_name: "1.0.5",
     minimum_chrome_version: "111",
     permissions: ["storage"],
     optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -881,7 +881,7 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(chromeManifest, snapshot, "Input manifest must not be mutated");
   assert.equal(firefox.minimum_chrome_version, undefined);
   assert.equal(firefox.version, FIREFOX_EXTENSION_VERSION);
-  assert.equal(firefox.version, "1.0.1");
+  assert.equal(firefox.version, "1.0.2");
   assert.equal(firefox.version_name, undefined);
   assert.equal(createFirefoxManifest(chromeManifest, { version: "1.2.3" }).version, "1.2.3");
   for (const badVersion of ["", "1.0.0-beta", 100]) {
@@ -1086,9 +1086,9 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
   const releaseManifest = JSON.parse(
     await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
-  assert.equal(releaseManifest.version, "1.0.1");
+  assert.equal(releaseManifest.version, "1.0.2");
   assert.equal(releaseManifest.geckoId, "shader-avatar@luke-morgan.com");
-  assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.1.xpi");
+  assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.2.xpi");
   const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
 
   assert.deepEqual(Array.from(xpiBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
@@ -1874,7 +1874,7 @@ Deno.test("build-extension exports PAGE_BRIDGE_GRAPH and LIB_FILES and auditAmoS
       "extension/lib/avatar-engine.js",
       "extension/icons/icon-128.png",
       "src/pwa/index.html",
-      "dist/firefox/shader-avatar-firefox-v1.0.1.xpi",
+      "dist/firefox/shader-avatar-firefox-v1.0.2.xpi",
       "safari/Shader Avatar/Shader Avatar.xcodeproj",
       "store/STORE_LISTING.md",
       "tests/firefox-extension.test.js",
@@ -1899,11 +1899,11 @@ Deno.test("build-extension exports PAGE_BRIDGE_GRAPH and LIB_FILES and auditAmoS
 
 Deno.test("generateAmoBuildReadme is deterministic and validates inputs", () => {
   const input = {
-    version: "1.0.1",
+    version: "1.0.2",
     geckoId: "shader-avatar@luke-morgan.com",
     minFirefoxVersion: "140.0",
     denoVersion: "2.9.9",
-    xpiFile: "dist/firefox/shader-avatar-firefox-v1.0.1.xpi",
+    xpiFile: "dist/firefox/shader-avatar-firefox-v1.0.2.xpi",
     xpiSha256: "abc123def456",
   };
   const first = generateAmoBuildReadme(input);
@@ -1981,7 +1981,7 @@ Deno.test("dist/firefox/ source ZIP and release-manifest.json pass integrity, au
   assert.ok(releaseManifest.denoVersion.length > 0);
   assert.equal(
     releaseManifest.sourceZipFile,
-    "dist/firefox/shader-avatar-firefox-v1.0.1-source.zip",
+    "dist/firefox/shader-avatar-firefox-v1.0.2-source.zip",
   );
   assert.ok(Number.isInteger(releaseManifest.sourceZipSizeBytes));
   assert.match(releaseManifest.sourceZipSha256, /^[0-9a-f]{64}$/);
@@ -2032,12 +2032,12 @@ Deno.test("dist/firefox/ source ZIP and release-manifest.json pass integrity, au
 
 Deno.test("CLI help and publishing docs reference the automated Firefox AMO source ZIP", async () => {
   const publishing = await Deno.readTextFile(new URL("PUBLISHING.md", ROOT));
-  assert.ok(publishing.includes("shader-avatar-firefox-v1.0.1-source.zip"));
-  assert.ok(publishing.includes("dist/firefox/shader-avatar-firefox-v1.0.1-source.zip"));
+  assert.ok(publishing.includes("shader-avatar-firefox-v1.0.2-source.zip"));
+  assert.ok(publishing.includes("dist/firefox/shader-avatar-firefox-v1.0.2-source.zip"));
 
   const buildExtSh = await Deno.readTextFile(new URL("build-extension.sh", ROOT));
   assert.match(buildExtSh, /firefox\s+.*source ZIP/i);
 
   const readme = await Deno.readTextFile(new URL("README.md", ROOT));
-  assert.ok(readme.includes("dist/firefox/shader-avatar-firefox-v1.0.1-source.zip"));
+  assert.ok(readme.includes("dist/firefox/shader-avatar-firefox-v1.0.2-source.zip"));
 });
