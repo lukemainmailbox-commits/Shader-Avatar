@@ -368,14 +368,6 @@
           </div>
         </div>
 
-        <div class="control-group">
-          <label for="custom-prompt-mode">Avatar Type</label>
-          <select id="custom-prompt-mode">
-            <option value="character" selected>Character / Avatar</option>
-            <option value="scene">Scene / Overlay</option>
-          </select>
-        </div>
-
         <div class="profile-actions">
           <button id="custom-generate-btn" type="button" class="primary-btn">Generate Avatar</button>
           <button id="custom-cancel-btn" type="button" hidden>Cancel</button>
@@ -857,7 +849,6 @@
         updatedAt: next.custom.updatedAt,
         promptMode: next.custom.promptMode,
       };
-      customPanel?.setPromptMode(next.custom.promptMode);
       customPanel?.syncUI();
       if (audioToggles.custom) audioToggles.custom.checked = next.custom.audioReactive;
       if (cameraToggles.custom) cameraToggles.custom.checked = next.custom.cameraEnabled;
@@ -1242,11 +1233,13 @@
       error: "",
       candidateGlsl: "",
       prompt: "",
+      promptMode: "",
     };
 
     function applyPwaStage(stage) {
       const current = customPanel.getGenState();
       if (
+        current.status === "classifying" ||
         current.status === "refining" ||
         current.status === "sleeping" ||
         current.status === "generating" ||
@@ -1264,7 +1257,6 @@
         promptEl: document.getElementById("custom-prompt"),
         promptCountEl: document.getElementById("custom-prompt-count"),
         presetsEl: document.getElementById("custom-presets"),
-        promptModeEl: document.getElementById("custom-prompt-mode"),
         generateBtn: document.getElementById("custom-generate-btn"),
         cancelBtn: document.getElementById("custom-cancel-btn"),
         revertBtn: document.getElementById("custom-revert-btn"),
@@ -1277,10 +1269,6 @@
       initialRecord: customRecord,
       initialGenState: customGenState,
       initialLlmConfig: llmForm.readConfig(),
-      initialPromptMode: customMeta.promptMode,
-      onPromptModeChange: (mode) => {
-        customMeta.promptMode = mode;
-      },
       configuredIdleText: "Using starter fox mask shader. Describe an avatar above and click Generate Avatar.",
       unconfiguredIdleText: "Expand LLM Setup below to start with a free Google Gemini API key (BYOK) or local Ollama, or use View / Edit GLSL.",
       unconfiguredErrorText: "Configure a free Google Gemini API key (BYOK) or local Ollama in LLM Setup below first.",
@@ -1289,10 +1277,9 @@
       getCompiledShader: () => engine.getCustomShader(),
       getTitleFallback: () => customMeta.title,
       loadLlmConfig: async () => llmForm.readConfig(),
-      requestGenerate: async ({ prompt, promptMode }) => {
+      requestGenerate: async ({ prompt }) => {
         const res = await llmRunner.generate({
           prompt,
-          promptMode,
           onStageChange: applyPwaStage,
         });
         llmForm.syncUsage(getSessionLlmUsage());
@@ -1322,9 +1309,15 @@
         customGenState = { ...st };
         return customGenState;
       },
-      onShaderActivated: async ({ prompt, title, updatedAt, revertOnly }) => {
+      onShaderActivated: async ({ prompt, title, updatedAt, promptMode, revertOnly }) => {
         if (!revertOnly) {
-          customMeta = { ...customMeta, prompt, title, updatedAt };
+          customMeta = {
+            ...customMeta,
+            prompt,
+            title,
+            updatedAt,
+            ...(promptMode ? { promptMode } : {}),
+          };
         }
         setShader("custom");
       },

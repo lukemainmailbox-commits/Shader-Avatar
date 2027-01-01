@@ -245,17 +245,31 @@ Deno.test("docs.html #custom-ai keywords cover Gemini BYOK/Ollama/providers and 
   const sectionBodyMatch = docsHtml.match(/<section\s+id="custom-ai"[\s\S]*?<\/section>/);
   assert.ok(sectionBodyMatch, "docs.html missing #custom-ai section body");
   assert.ok(
-    sectionBodyMatch[0].includes("Character / Avatar"),
-    "Expected #custom-ai section to document Character / Avatar",
+    sectionBodyMatch[0].includes("Automatic Character vs. Scene Detection"),
+    "Expected #custom-ai section to document Automatic Character vs. Scene Detection",
   );
   assert.ok(
-    sectionBodyMatch[0].includes("Scene / Overlay"),
-    "Expected #custom-ai section to document Scene / Overlay",
+    sectionBodyMatch[0].includes("<strong>Character</strong>"),
+    "Expected #custom-ai section to document Character",
+  );
+  assert.ok(
+    sectionBodyMatch[0].includes("<strong>Scene</strong>"),
+    "Expected #custom-ai section to document Scene",
   );
   assert.equal(
     docsHtml.includes("Scene / Background"),
     false,
     "docs.html must not contain legacy Scene / Background label",
+  );
+  assert.equal(
+    docsHtml.includes("Character / Avatar"),
+    false,
+    "docs.html must not contain legacy Character / Avatar label",
+  );
+  assert.equal(
+    docsHtml.includes("Scene / Overlay"),
+    false,
+    "docs.html must not contain legacy Scene / Overlay label",
   );
 
   for (const match of docsHtml.matchAll(/<a\b([^>]*href="https:\/\/[^"]+"[^>]*)>/g)) {

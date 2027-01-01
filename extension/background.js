@@ -70,6 +70,7 @@ async function handleGenerateOrRepair(message, isRepair) {
   const controller = new AbortController();
   activeJob = { requestId, controller };
   let stageSaveChain = Promise.resolve();
+  let effectivePromptMode = "";
 
   const persistStage = (stage) => {
     if (controller.signal.aborted || activeJob?.requestId !== requestId) return;
@@ -83,6 +84,7 @@ async function handleGenerateOrRepair(message, isRepair) {
           error: "",
           candidateGlsl: "",
           prompt,
+          promptMode: effectivePromptMode,
         });
       })
       .catch(() => {});
@@ -90,23 +92,28 @@ async function handleGenerateOrRepair(message, isRepair) {
 
   try {
     const config = await loadLlmConfig();
-    const promptMode = message.promptMode !== undefined
-      ? sanitizeGenerationPromptMode(message.promptMode)
-      : sanitizeGenerationPromptMode((await loadStoredAvatarSettings()).custom.promptMode);
+    const hasExplicitPromptMode = message.promptMode !== undefined;
+    const resolvedPromptMode = isRepair
+      ? (hasExplicitPromptMode
+        ? sanitizeGenerationPromptMode(message.promptMode)
+        : sanitizeGenerationPromptMode((await loadStoredAvatarSettings()).custom.promptMode))
+      : (hasExplicitPromptMode ? sanitizeGenerationPromptMode(message.promptMode) : undefined);
+    effectivePromptMode = resolvedPromptMode ?? "";
     await saveCustomGenState({
-      status: isRepair ? "repairing" : "refining",
+      status: isRepair ? "repairing" : (hasExplicitPromptMode ? "refining" : "classifying"),
       requestId,
       attempt,
       error: "",
       candidateGlsl: "",
       prompt,
+      promptMode: effectivePromptMode,
     });
 
     let result = await generateShader({
       config,
       prompt,
       refinedPrompt: isRepair ? incomingRefinedPrompt : "",
-      promptMode,
+      promptMode: resolvedPromptMode,
       onStageChange: persistStage,
       repairContext: isRepair
         ? {
@@ -121,6 +128,7 @@ async function handleGenerateOrRepair(message, isRepair) {
     let effectiveRefinedPrompt = typeof result.refinedPrompt === "string" && result.refinedPrompt
       ? result.refinedPrompt
       : incomingRefinedPrompt;
+    effectivePromptMode = sanitizeGenerationPromptMode(result.promptMode ?? resolvedPromptMode);
 
     await stageSaveChain;
 
@@ -138,12 +146,13 @@ async function handleGenerateOrRepair(message, isRepair) {
         error: result.error,
         candidateGlsl: "",
         prompt,
+        promptMode: effectivePromptMode,
       });
       result = await generateShader({
         config,
         prompt,
         refinedPrompt: effectiveRefinedPrompt,
-        promptMode,
+        promptMode: effectivePromptMode,
         onStageChange: persistStage,
         repairContext: {
           brokenGlsl: result.rawGlsl,
@@ -170,11 +179,13 @@ async function handleGenerateOrRepair(message, isRepair) {
         error: "",
         candidateGlsl: result.glsl,
         prompt,
+        promptMode: effectivePromptMode,
       });
       return {
         ok: true,
         glsl: result.glsl,
         refinedPrompt: effectiveRefinedPrompt,
+        promptMode: effectivePromptMode,
         requestId,
         sessionUsage: getSessionLlmUsage(),
       };

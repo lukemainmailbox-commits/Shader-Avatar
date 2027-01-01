@@ -177,6 +177,16 @@ Deno.test("extension/page-bridge.js does not bundle unused createAudioCaptureCon
     "extension/page-bridge.js must never bundle src/llm/* code",
   );
   assert.equal(
+    bundle.includes("PROMPT_CLASSIFICATION_SYSTEM_PROMPT"),
+    false,
+    "extension/page-bridge.js must never bundle PROMPT_CLASSIFICATION_SYSTEM_PROMPT",
+  );
+  assert.equal(
+    bundle.includes("classifyAvatarPromptMode"),
+    false,
+    "extension/page-bridge.js must never bundle classifyAvatarPromptMode",
+  );
+  assert.equal(
     bundle.includes("CHARACTER_REFINEMENT_SYSTEM_PROMPT"),
     false,
     "extension/page-bridge.js must never bundle CHARACTER_REFINEMENT_SYSTEM_PROMPT",
@@ -328,10 +338,8 @@ Deno.test("popup.html, popup.css, and options.html provide sticky preview/error,
   assert.match(popupHtml, /id="audio-level-meter"/);
   assert.match(popupHtml, /id="permission-setup-btn"/);
   assert.match(popupHtml, /id="custom-prompt"/);
-  assert.match(
-    popupHtml,
-    /<label[^>]*for="custom-prompt-mode"[^>]*>Avatar Type<\/label>[\s\S]*?<select[^>]*id="custom-prompt-mode"[^>]*>[\s\S]*?<option[^>]*value="character"[^>]*selected[^>]*>Character \/ Avatar<\/option>[\s\S]*?<option[^>]*value="scene"[^>]*>Scene \/ Overlay<\/option>[\s\S]*?<\/select>/,
-  );
+  assert.equal(popupHtml.includes('id="custom-prompt-mode"'), false);
+  assert.equal(popupHtml.includes("Avatar Type"), false);
   assert.equal(popupHtml.includes("Scene / Background"), false);
   assert.match(popupHtml, /id="custom-glsl-editor"/);
   assert.match(optionsHtml, /id="grant-mic-btn"/);
