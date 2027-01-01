@@ -494,11 +494,20 @@ Deno.test("extension manifest name stays identical across all distributions and 
   assert.ok(builtFirefox.name.length <= FIREFOX_MAX_NAME_LENGTH);
   assert.ok(builtFirefox.description.length <= 132);
 
-  const builtSafari = JSON.parse(await readText("dist/safari/web-extension/manifest.json"));
-  assert.equal(builtSafari.name, manifest.name);
-  assert.equal(builtSafari.description, manifest.description);
-  assert.ok(builtSafari.name.length <= FIREFOX_MAX_NAME_LENGTH);
-  assert.ok(builtSafari.description.length <= 132);
+  let hasSafariDist = true;
+  try {
+    await Deno.stat(new URL("dist/safari", ROOT));
+  } catch (err) {
+    if (err instanceof Deno.errors.NotFound) hasSafariDist = false;
+    else throw err;
+  }
+  if (hasSafariDist) {
+    const builtSafari = JSON.parse(await readText("dist/safari/web-extension/manifest.json"));
+    assert.equal(builtSafari.name, manifest.name);
+    assert.equal(builtSafari.description, manifest.description);
+    assert.ok(builtSafari.name.length <= FIREFOX_MAX_NAME_LENGTH);
+    assert.ok(builtSafari.description.length <= 132);
+  }
 });
 
 function extractDivBlock(source, openTagRe) {

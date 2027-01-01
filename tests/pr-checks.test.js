@@ -51,16 +51,16 @@ Deno.test("pr-checks.yml triggers only on pull requests to main with least-privi
   );
 });
 
-Deno.test("pr-checks.yml build-and-test job runs full macOS build before type-checking and running all tests", async () => {
+Deno.test("pr-checks.yml build-and-test job runs cross-platform Ubuntu build before type-checking and running all tests", async () => {
   const yaml = await Deno.readTextFile(WORKFLOW_URL);
   const jobBlock = extractSection(yaml, "\n  build-and-test:");
 
   assert.match(
     jobBlock,
-    /runs-on:\s*macos-latest/,
-    "Must run on macos-latest for Safari Xcode conversion",
+    /runs-on:\s*ubuntu-latest/,
+    "Must run on ubuntu-latest for cross-platform PR checks",
   );
-  assert.equal(/ubuntu-latest/.test(jobBlock), false, "Must not run on ubuntu-latest");
+  assert.equal(/macos-latest/.test(jobBlock), false, "Must not run on macos-latest");
   assert.match(jobBlock, /timeout-minutes:\s*\d+/, "Must guard job with timeout-minutes");
 
   assert.match(jobBlock, /uses:\s*actions\/checkout@v4/);
