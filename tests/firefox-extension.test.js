@@ -1,10 +1,18 @@
 import assert from "node:assert/strict";
+import { LIB_FILES, PAGE_BRIDGE_GRAPH } from "../scripts/build-extension.js";
 import {
+  AMO_SOURCE_README_NAME,
+  AMO_SOURCE_REQUIRED_SCRIPTS,
+  AMO_SOURCE_ROOT_FILES,
+  auditAmoSourceEntries,
   auditExtensionForFirefox,
+  buildFirefoxAmoSourceArchive,
+  collectAmoSourceFiles,
   createFirefoxManifest,
   DEFAULT_GECKO_ID,
   FIREFOX_EXTENSION_VERSION,
   FIREFOX_MAX_NAME_LENGTH,
+  generateAmoBuildReadme,
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
@@ -53,6 +61,70 @@ function readZipCentralDirectoryNames(zip) {
     offset += 46 + nameLen + extraLen + commentLen;
   }
   return names;
+}
+
+async function readZipEntryBytes(zip, targetName) {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let eocdOffset = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  assert.ok(eocdOffset !== -1, "ZIP archive is missing End of Central Directory record");
+
+  const entryCount = view.getUint16(eocdOffset + 10, true);
+  let offset = view.getUint32(eocdOffset + 16, true);
+  const decoder = new TextDecoder();
+
+  for (let i = 0; i < entryCount; i++) {
+    assert.equal(
+      view.getUint32(offset, true),
+      0x02014b50,
+      `Invalid central directory signature at ${offset}`,
+    );
+    const method = view.getUint16(offset + 10, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLen = view.getUint16(offset + 28, true);
+    const extraLen = view.getUint16(offset + 30, true);
+    const commentLen = view.getUint16(offset + 32, true);
+    const localHeaderOffset = view.getUint32(offset + 42, true);
+    const name = decoder.decode(zip.subarray(offset + 46, offset + 46 + nameLen));
+
+    if (name === targetName) {
+      assert.equal(
+        view.getUint32(localHeaderOffset, true),
+        0x04034b50,
+        `Invalid local file header signature for ${targetName}`,
+      );
+      const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+      const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+      const payload = zip.subarray(dataStart, dataStart + compressedSize);
+
+      if (method === 0) {
+        assert.equal(payload.length, uncompressedSize, `Size mismatch for stored ${targetName}`);
+        return new Uint8Array(payload);
+      }
+      if (method === 8) {
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        const readPromise = new Response(ds.readable).arrayBuffer();
+        await writer.write(new Uint8Array(payload));
+        await writer.close();
+        const out = new Uint8Array(await readPromise);
+        assert.equal(out.length, uncompressedSize, `Size mismatch for deflated ${targetName}`);
+        return out;
+      }
+      throw new Error(`Unsupported ZIP compression method ${method} for ${targetName}`);
+    }
+
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  throw new Error(`ZIP entry not found: ${targetName}`);
 }
 
 function makeMockElement(id, tag = "div", ownerDocument = null) {
@@ -1709,4 +1781,226 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
     globalThis.setTimeout = origSetTimeout;
     globalThis.clearTimeout = origClearTimeout;
   }
+});
+
+Deno.test("build-extension exports PAGE_BRIDGE_GRAPH and LIB_FILES and auditAmoSourceEntries validates entry lists", () => {
+  assert.ok(Array.isArray(PAGE_BRIDGE_GRAPH) && PAGE_BRIDGE_GRAPH.length > 0);
+  assert.ok(Array.isArray(LIB_FILES) && LIB_FILES.length > 0);
+  assert.ok(PAGE_BRIDGE_GRAPH.includes("src/extension/page-bridge-entry.js"));
+  assert.ok(LIB_FILES.some(([srcRel]) => srcRel === "src/avatar-engine.js"));
+
+  const validEntries = Array.from(
+    new Set([
+      AMO_SOURCE_README_NAME,
+      ...AMO_SOURCE_ROOT_FILES,
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      "extension/manifest.json",
+      ...PAGE_BRIDGE_GRAPH,
+      ...LIB_FILES.map(([srcRel]) => srcRel),
+    ]),
+  ).sort();
+
+  auditAmoSourceEntries(validEntries);
+
+  assert.throws(() => auditAmoSourceEntries([]), /Firefox AMO Source:/);
+  assert.throws(
+    () => auditAmoSourceEntries(/** @type {any} */ (null)),
+    /Firefox AMO Source:/,
+  );
+  assert.throws(
+    () => auditAmoSourceEntries([...validEntries, "README.md"]),
+    /duplicate entry/i,
+  );
+
+  for (
+    const required of [
+      AMO_SOURCE_README_NAME,
+      "deno.json",
+      "LICENSE",
+      "build-extension.sh",
+      "extension/manifest.json",
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      PAGE_BRIDGE_GRAPH[0],
+      LIB_FILES[0][0],
+    ]
+  ) {
+    assert.throws(
+      () => auditAmoSourceEntries(validEntries.filter((name) => name !== required)),
+      /missing required entry/i,
+      `Expected missing "${required}" to fail audit`,
+    );
+  }
+
+  for (
+    const forbidden of [
+      "extension/page-bridge.js",
+      "extension/lib/avatar-engine.js",
+      "extension/icons/icon-128.png",
+      "src/pwa/index.html",
+      "dist/firefox/shader-avatar-firefox-v1.0.1.xpi",
+      "safari/Shader Avatar/Shader Avatar.xcodeproj",
+      "store/STORE_LISTING.md",
+      "tests/firefox-extension.test.js",
+      ".git/config",
+      ".agents/plans/automate-firefox-amo-source-zip.plan.md",
+      "extension/.DS_Store",
+      "src/Thumbs.db",
+      "src/foo.js.map",
+      "../secret",
+      "/etc/passwd",
+      "node_modules/pkg/index.js",
+      "scripts/build-safari.js",
+    ]
+  ) {
+    assert.throws(
+      () => auditAmoSourceEntries([...validEntries, forbidden]),
+      /Firefox AMO Source:/,
+      `Expected forbidden path "${forbidden}" to fail audit`,
+    );
+  }
+});
+
+Deno.test("generateAmoBuildReadme is deterministic and validates inputs", () => {
+  const input = {
+    version: "1.0.1",
+    geckoId: "shader-avatar@luke-morgan.com",
+    minFirefoxVersion: "140.0",
+    denoVersion: "2.9.9",
+    xpiFile: "dist/firefox/shader-avatar-firefox-v1.0.1.xpi",
+    xpiSha256: "abc123def456",
+  };
+  const first = generateAmoBuildReadme(input);
+  const second = generateAmoBuildReadme(input);
+  assert.equal(first, second);
+  assert.ok(first.includes(input.version));
+  assert.ok(first.includes(input.geckoId));
+  assert.ok(first.includes(input.minFirefoxVersion));
+  assert.ok(first.includes(input.denoVersion));
+  assert.match(first, /zero external npm/i);
+  assert.ok(first.includes("deno run --allow-read --allow-write scripts/build-firefox.js"));
+  assert.ok(first.includes(input.xpiFile));
+  assert.ok(first.includes(input.xpiSha256));
+  assert.ok(first.includes("extension/page-bridge.js"));
+  assert.ok(first.includes("extension/lib/"));
+  assert.ok(first.includes("extension/icons/"));
+  assert.equal(first.includes("/Users/"), false);
+
+  for (const badVersion of ["", "1.0-beta", 123]) {
+    assert.throws(
+      () => generateAmoBuildReadme({ ...input, version: /** @type {any} */ (badVersion) }),
+      /Firefox AMO Source: invalid version/,
+    );
+  }
+  for (const badDenoVersion of ["", "   ", 123]) {
+    assert.throws(
+      () => generateAmoBuildReadme({ ...input, denoVersion: /** @type {any} */ (badDenoVersion) }),
+      /Firefox AMO Source: denoVersion/,
+    );
+  }
+});
+
+Deno.test("collectAmoSourceFiles returns sorted clean repo sources and rejects missing required files", async () => {
+  const files = await collectAmoSourceFiles();
+  assert.deepEqual(files, [...files].sort());
+  assert.equal(files.includes("README.md"), false);
+
+  for (
+    const required of [
+      "extension/manifest.json",
+      "deno.json",
+      "LICENSE",
+      "build-extension.sh",
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      ...PAGE_BRIDGE_GRAPH,
+      ...LIB_FILES.map(([srcRel]) => srcRel),
+    ]
+  ) {
+    assert.ok(files.includes(required), `collectAmoSourceFiles missing ${required}`);
+  }
+
+  for (const file of files) {
+    assert.notEqual(file, "extension/page-bridge.js");
+    assert.equal(file.startsWith("extension/lib/"), false);
+    assert.equal(file.startsWith("extension/icons/"), false);
+    assert.equal(file.startsWith("src/pwa/"), false);
+    assert.equal(
+      file.split("/").some((seg) => seg.startsWith(".")),
+      false,
+      `Unexpected hidden path collected: ${file}`,
+    );
+  }
+
+  await assert.rejects(
+    () => collectAmoSourceFiles(new URL("scripts/", ROOT)),
+    /Firefox AMO Source:/,
+  );
+});
+
+Deno.test("dist/firefox/ source ZIP and release-manifest.json pass integrity, audit, and determinism checks", async () => {
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
+  );
+  assert.equal(typeof releaseManifest.denoVersion, "string");
+  assert.ok(releaseManifest.denoVersion.length > 0);
+  assert.equal(
+    releaseManifest.sourceZipFile,
+    "dist/firefox/shader-avatar-firefox-v1.0.1-source.zip",
+  );
+  assert.ok(Number.isInteger(releaseManifest.sourceZipSizeBytes));
+  assert.match(releaseManifest.sourceZipSha256, /^[0-9a-f]{64}$/);
+  assert.ok(Array.isArray(releaseManifest.sourceEntries));
+  assert.equal(releaseManifest.sourceEntryCount, releaseManifest.sourceEntries.length);
+
+  const sourceZipBytes = await Deno.readFile(new URL(releaseManifest.sourceZipFile, ROOT));
+  assert.deepEqual(Array.from(sourceZipBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
+  assert.equal(sourceZipBytes.length, releaseManifest.sourceZipSizeBytes);
+  assert.equal(await sha256Hex(sourceZipBytes), releaseManifest.sourceZipSha256);
+
+  const zipNames = readZipCentralDirectoryNames(sourceZipBytes);
+  assert.equal(zipNames.length, releaseManifest.sourceEntryCount);
+  auditAmoSourceEntries(zipNames);
+
+  for (const entry of releaseManifest.sourceEntries) {
+    if (entry.path === AMO_SOURCE_README_NAME) {
+      const readmeBytes = await readZipEntryBytes(sourceZipBytes, AMO_SOURCE_README_NAME);
+      assert.equal(readmeBytes.length, entry.sizeBytes);
+      assert.equal(await sha256Hex(readmeBytes), entry.sha256);
+      const readmeText = new TextDecoder().decode(readmeBytes);
+      assert.ok(
+        readmeText.includes("deno run --allow-read --allow-write scripts/build-firefox.js"),
+      );
+      assert.ok(readmeText.includes(releaseManifest.denoVersion));
+      assert.ok(readmeText.includes(releaseManifest.xpiSha256));
+    } else {
+      const diskBytes = await Deno.readFile(new URL(entry.path, ROOT));
+      assert.equal(diskBytes.length, entry.sizeBytes, `Size mismatch for ${entry.path}`);
+      assert.equal(await sha256Hex(diskBytes), entry.sha256, `SHA-256 mismatch for ${entry.path}`);
+    }
+  }
+
+  const archiveOpts = {
+    version: releaseManifest.version,
+    geckoId: releaseManifest.geckoId,
+    minFirefoxVersion: releaseManifest.minFirefoxVersion,
+    xpiFile: releaseManifest.xpiFile,
+    xpiSha256: releaseManifest.xpiSha256,
+    denoVersion: releaseManifest.denoVersion,
+  };
+  const first = await buildFirefoxAmoSourceArchive(archiveOpts);
+  const second = await buildFirefoxAmoSourceArchive(archiveOpts);
+  assert.equal(first.sourceZipSha256, second.sourceZipSha256);
+  assert.equal(first.sourceZipBytes.length, second.sourceZipBytes.length);
+  assert.equal(first.sourceZipSha256, releaseManifest.sourceZipSha256);
+});
+
+Deno.test("CLI help and publishing docs reference the automated Firefox AMO source ZIP", async () => {
+  const publishing = await Deno.readTextFile(new URL("PUBLISHING.md", ROOT));
+  assert.ok(publishing.includes("shader-avatar-firefox-v1.0.1-source.zip"));
+  assert.ok(publishing.includes("dist/firefox/shader-avatar-firefox-v1.0.1-source.zip"));
+
+  const buildExtSh = await Deno.readTextFile(new URL("build-extension.sh", ROOT));
+  assert.match(buildExtSh, /firefox\s+.*source ZIP/i);
+
+  const readme = await Deno.readTextFile(new URL("README.md", ROOT));
+  assert.ok(readme.includes("dist/firefox/shader-avatar-firefox-v1.0.1-source.zip"));
 });

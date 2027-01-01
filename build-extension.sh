@@ -9,7 +9,7 @@ Targets (defaults to 'all' when none specified):
   all           Build cws, firefox, and safari (rebuilds extension/ automatically)
   extension     Rebuild unpacked Chrome/Edge/Brave/Arc extension/ bundle (alias: chrome)
   cws           Package Chrome Web Store release zip + store assets (dist/cws/)
-  firefox       Build Firefox 140+ MV3 bundle + AMO-audited .xpi (dist/firefox/)
+  firefox       Build Firefox 140+ MV3 bundle, AMO-audited .xpi + source ZIP (dist/firefox/)
   firefox-lint  Lint dist/firefox/web-extension with web-ext via npx
   safari        Build Safari Web Extension bundle (+ Xcode project unless --no-xcode)
   safari-xcode  Alias for safari (generates safari/Shader Avatar/ Xcode project)

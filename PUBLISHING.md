@@ -9,7 +9,7 @@
 | Marketplace | Browsers Covered | Build Command | Release Artifact | Developer Account Fee | Price to Users | Required Public URLs / IDs |
 | --- | --- | --- | --- | --- | --- | --- |
 | **Chrome Web Store** | Chrome, Brave, Arc, Opera, Vivaldi | `./build-extension.sh cws` | `dist/cws/shader-avatar-cws-v1.0.4.zip` | $5 one-time registration | Free | HTTPS Privacy Policy URL |
-| **Firefox Add-ons (AMO)** | Firefox `140.0+` | `./build-extension.sh firefox --lint` | `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` | Free ($0) | Free | Permanent `gecko.id`, HTTPS Privacy Policy URL, source archive |
+| **Firefox Add-ons (AMO)** | Firefox `140.0+` | `./build-extension.sh firefox --lint` | `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` + `dist/firefox/shader-avatar-firefox-v1.0.1-source.zip` | Free ($0) | Free | Permanent `gecko.id`, HTTPS Privacy Policy URL, source archive |
 | **Apple App Store (Safari)** | Safari `16.4+` (macOS & optionally iOS/iPadOS) | `SAFARI_BUNDLE_ID=... ./build-extension.sh safari` | `safari/Shader Avatar/Shader Avatar.xcodeproj` (built from `dist/safari/web-extension/`) | $99/year (Apple Developer Program) | Free ($0.00 tier) | Unique Bundle ID, HTTPS Privacy Policy & Support URLs |
 | **Microsoft Edge Add-ons *(Optional)*** | Microsoft Edge | `./build-extension.sh cws` (reuses CWS ZIP) | `dist/cws/shader-avatar-cws-v1.0.4.zip` | Free ($0) | Free | HTTPS Privacy Policy URL |
 
@@ -107,7 +107,7 @@ Complete these checks once before submitting to any store:
    ```bash
    ./build-extension.sh firefox --lint
    ```
-   This runs `auditExtensionForFirefox()`, creates `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`, and runs `web-ext lint` via `npx`. Resolve any reported errors before uploading.
+   This runs `auditExtensionForFirefox()`, creates `dist/firefox/shader-avatar-firefox-v1.0.1.xpi` and the clean, audited AMO source archive `dist/firefox/shader-avatar-firefox-v1.0.1-source.zip` (recording SHA-256 metadata for both in `dist/firefox/release-manifest.json`), and runs `web-ext lint` via `npx`. Resolve any reported errors before uploading.
 
 5. **Upload to AMO**
    In the Developer Hub, click **Submit a New Add-on**, choose **On this site** (public, free listing), and upload `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
@@ -115,8 +115,8 @@ Complete these checks once before submitting to any store:
 6. **Upload source code (required because `page-bridge.js` is bundled)**
    [`scripts/build-extension.js`](./scripts/build-extension.js) bundles 10 modules from `src/` into `extension/page-bridge.js`. When AMO asks whether source code is required to reproduce the build:
    - Select **Yes**.
-   - Upload a clean source ZIP containing `src/`, `extension/`, `scripts/`, and `build-extension.sh` (excluding `.git/`, `dist/`, and `safari/`).
-   - Provide exact build instructions: the **Deno version** you used and the command:
+   - Upload the automatically generated `dist/firefox/shader-avatar-firefox-v1.0.1-source.zip` (it excludes generated `extension/` artifacts, `src/pwa/`, `.git/`, `dist/`, and `safari/`, and embeds a top-level `README.md` with reproducible build instructions and SHA-256 metadata).
+   - Reference the `denoVersion` recorded in `dist/firefox/release-manifest.json` and the build command:
      ```bash
      deno run --allow-read --allow-write scripts/build-firefox.js
      ```
@@ -202,5 +202,5 @@ Edge users can already install directly from the Chrome Web Store, or you can pu
    ./build-extension.sh
    ```
 3. Verify the updated checksums in `dist/cws/release-manifest.json`, `dist/firefox/release-manifest.json`, and `dist/safari/release-manifest.json`.
-4. Upload the new packages to each marketplace (including a fresh source ZIP for AMO if `page-bridge.js` changed).
+4. Upload the new packages to each marketplace (for AMO, upload the freshly regenerated `dist/firefox/shader-avatar-firefox-v<version>-source.zip` alongside the `.xpi`).
 5. If permissions or data handling changed, update [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md), [`store/privacy-policy.html`](./store/privacy-policy.html) (and its effective date), and your hosted HTTPS copy before submitting.

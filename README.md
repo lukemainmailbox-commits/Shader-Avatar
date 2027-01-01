@@ -153,7 +153,7 @@ Requires [Deno](https://deno.com/) (zero external dependencies). Generated build
 Individual Deno packaging scripts:
 - `deno run --allow-read --allow-write scripts/build-extension.js` — bundles `extension/page-bridge.js`, syncs `extension/lib/`, and generates icons.
 - `deno run --allow-read --allow-write scripts/package-cws.js` — runs `auditExtensionForCws`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), and outputs `dist/cws/shader-avatar-cws-v1.0.4.zip`.
-- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
+- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/`, `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`, and the audited AMO source archive `dist/firefox/shader-avatar-firefox-v1.0.1-source.zip`.
 - `deno run --allow-read --allow-write --allow-run scripts/build-safari.js` — generates `dist/safari/web-extension/` and the macOS/iOS Xcode project in `safari/Shader Avatar/` (pass `--no-xcode` to skip `xcrun safari-web-extension-converter`).
 
 GitHub Pages deployment is automated via [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) on push to `main` (or manual `workflow_dispatch`); pull requests build, audit, and test without deploying.
