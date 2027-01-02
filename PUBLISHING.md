@@ -28,7 +28,7 @@ Complete these checks once before submitting to any store:
 
 2. **Check manifest version and metadata**
    Inspect [`extension/manifest.json`](./extension/manifest.json) and verify:
-   - `version` and `version_name`: currently `1.0.4`
+   - `version` and `version_name`: currently `1.0.5`
    - `name`: currently `"Shader Avatar: Real-time Video Avatar"` (37 / 45 characters — within Firefox AMO's 45-character limit and shared across Chrome, Firefox, and Safari; `short_name`: `"ShaderAvatar"`, `action.default_title`: `"Shader Avatar"`)
    - `description`: currently 129 / 132 characters (CWS limit)
 
@@ -60,13 +60,13 @@ Complete these checks once before submitting to any store:
    ```bash
    ./build-extension.sh cws
    ```
-   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.4.zip`, and generates the store icon in `store/assets/`:
+   This runs `auditExtensionForCws()`, builds `dist/cws/shader-avatar-cws-v1.0.5.zip`, and generates the store icon in `store/assets/`:
    - `store/assets/store-icon-128x128.png` (`128×128`)
 
    *(Optional)* You can also capture and add live `1280×800` screenshots showing **Sonic Horizon** (including Midnight Moon) and the **Custom AI** tab.
 
 3. **Upload the ZIP**
-   In the Developer Dashboard, click **Items → New Item** and upload `dist/cws/shader-avatar-cws-v1.0.4.zip`.
+   In the Developer Dashboard, click **Items → New Item** and upload `dist/cws/shader-avatar-cws-v1.0.5.zip`.
 
 4. **Complete the Store Listing tab**
    Copy the item name, short description, category (`Communication`), language (`English`), full description, and image assets from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md).
@@ -108,20 +108,20 @@ Complete these checks once before submitting to any store:
    ```bash
    ./build-extension.sh firefox --lint
    ```
-   This runs `auditExtensionForFirefox()`, creates `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`, and runs `web-ext lint` via `npx`. Resolve any reported errors before uploading.
+   This runs `auditExtensionForFirefox()`, creates `dist/firefox/shader-avatar-firefox-v1.0.2.xpi` and the clean, audited AMO source archive `dist/firefox/shader-avatar-firefox-v1.0.2-source.zip` (recording SHA-256 metadata for both in `dist/firefox/release-manifest.json`), and runs `web-ext lint` via `npx`. Resolve any reported errors before uploading.
 
 5. **Upload to AMO**
-   In the Developer Hub, click **Submit a New Add-on**, choose **On this site** (public, free listing), and upload `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
+   In the Developer Hub, click **Submit a New Add-on**, choose **On this site** (public, free listing), and upload `dist/firefox/shader-avatar-firefox-v1.0.2.xpi`.
 
 6. **Upload source code (required because `page-bridge.js` is bundled)**
    [`scripts/build-extension.js`](./scripts/build-extension.js) bundles 10 modules from `src/` into `extension/page-bridge.js`. When AMO asks whether source code is required to reproduce the build:
    - Select **Yes**.
-   - Upload a clean source ZIP containing `src/`, `extension/`, `scripts/`, and `build-extension.sh` (excluding `.git/`, `dist/`, and `safari/`).
-   - Provide exact build instructions: the **Deno version** you used and the command:
+   - Upload the automatically generated `dist/firefox/shader-avatar-firefox-v1.0.2-source.zip` (it excludes generated `extension/` artifacts, `src/pwa/`, `.git/`, `dist/`, and `safari/`, and embeds a top-level `README.md` with reproducible build instructions and SHA-256 metadata).
+   - Reference the `denoVersion` recorded in `dist/firefox/release-manifest.json` and the build command:
      ```bash
      deno run --allow-read --allow-write scripts/build-firefox.js
      ```
-     which produces `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
+     which produces `dist/firefox/shader-avatar-firefox-v1.0.2.xpi`.
 
 7. **Complete listing metadata and Notes to Reviewers**
    - Fill out the name, summary, description (adapted from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md)), category, license (`MIT License` — see [`LICENSE`](./LICENSE)), screenshots, hosted HTTPS Privacy Policy URL, and Support URL.
@@ -184,10 +184,10 @@ Complete these checks once before submitting to any store:
 
 ## 4. Microsoft Edge Add-ons *(Optional Free Bonus)*
 
-Edge users can already install directly from the Chrome Web Store, or you can publish natively on **Microsoft Edge Add-ons** for **$0** using the exact same `dist/cws/shader-avatar-cws-v1.0.4.zip` package:
+Edge users can already install directly from the Chrome Web Store, or you can publish natively on **Microsoft Edge Add-ons** for **$0** using the exact same `dist/cws/shader-avatar-cws-v1.0.5.zip` package:
 
 1. Sign up for a free **Microsoft Partner Center** account and enroll in the Microsoft Edge program.
-2. Create a new extension and upload `dist/cws/shader-avatar-cws-v1.0.4.zip`.
+2. Create a new extension and upload `dist/cws/shader-avatar-cws-v1.0.5.zip`.
 3. Reuse the listing copy, `store/assets/*` graphics, hosted HTTPS Privacy Policy URL, and Testing Instructions from [`store/STORE_LISTING.md`](./store/STORE_LISTING.md).
 4. Set visibility to **Public** (free) and submit for review.
 
@@ -204,5 +204,5 @@ Edge users can already install directly from the Chrome Web Store, or you can pu
    ./build-safari.sh      # Safari (macOS + Xcode)
    ```
 3. Verify the updated checksums in `dist/cws/release-manifest.json`, `dist/firefox/release-manifest.json`, and `dist/safari/release-manifest.json`.
-4. Upload the new packages to each marketplace (including a fresh source ZIP for AMO if `page-bridge.js` changed).
+4. Upload the new packages to each marketplace (for AMO, upload the freshly regenerated `dist/firefox/shader-avatar-firefox-v<version>-source.zip` alongside the `.xpi`).
 5. If permissions or data handling changed, update [`store/PRIVACY_POLICY.md`](./store/PRIVACY_POLICY.md), [`store/privacy-policy.html`](./store/privacy-policy.html) (and its effective date), and your hosted HTTPS copy before submitting.

@@ -1,4 +1,8 @@
-import { DEFAULT_AVATAR_SETTINGS, sanitizeAvatarSettings } from "../avatar-settings.js";
+import {
+  CUSTOM_PROMPT_MODES,
+  DEFAULT_AVATAR_SETTINGS,
+  sanitizeAvatarSettings,
+} from "../avatar-settings.js";
 import {
   MAX_CUSTOM_GLSL_BYTES,
   MAX_CUSTOM_PROMPT_LENGTH,
@@ -94,7 +98,7 @@ export const CALL_SITE_ORIGINS = Object.freeze([
 
 /**
  * Lifecycle status of an in-flight or completed custom shader generation job.
- * @typedef {"idle" | "refining" | "sleeping" | "generating" | "repairing" | "ready" | "error"} CustomGenStatus
+ * @typedef {"idle" | "classifying" | "refining" | "sleeping" | "generating" | "repairing" | "ready" | "error"} CustomGenStatus
  */
 
 /**
@@ -106,6 +110,7 @@ export const CALL_SITE_ORIGINS = Object.freeze([
  * @property {string} error - Last user-facing error message, or empty string.
  * @property {string} candidateGlsl - Most recent candidate GLSL output.
  * @property {string} prompt - Prompt text associated with the job.
+ * @property {"" | "character" | "scene"} [promptMode] - Inferred or requested avatar mode for this job.
  * @property {number} updatedAt - Non-negative integer millisecond timestamp.
  */
 
@@ -223,6 +228,7 @@ export const DEFAULT_CUSTOM_GEN_STATE = Object.freeze({
   error: "",
   candidateGlsl: "",
   prompt: "",
+  promptMode: "",
   updatedAt: 0,
 });
 
@@ -230,6 +236,7 @@ const LLM_PROVIDER_IDS = ["gemini", "openai", "anthropic", "custom"];
 const CUSTOM_SHADER_STATUSES = ["empty", "ready", "error"];
 const CUSTOM_GEN_STATUSES = [
   "idle",
+  "classifying",
   "refining",
   "sleeping",
   "generating",
@@ -719,6 +726,12 @@ export function sanitizeCustomGenState(raw) {
     typeof src.attempt === "number" && Number.isFinite(src.attempt) && src.attempt >= 0
       ? Math.min(10, Math.trunc(src.attempt))
       : 0;
+  const promptMode = typeof src.promptMode === "string" &&
+      CUSTOM_PROMPT_MODES.includes(
+        /** @type {import("../avatar-settings.js").CustomPromptMode} */ (src.promptMode),
+      )
+    ? /** @type {"character" | "scene"} */ (src.promptMode)
+    : "";
   return {
     status,
     requestId: typeof src.requestId === "string" ? src.requestId.trim().slice(0, 100) : "",
@@ -728,6 +741,7 @@ export function sanitizeCustomGenState(raw) {
     prompt: typeof src.prompt === "string"
       ? src.prompt.trim().slice(0, MAX_CUSTOM_PROMPT_LENGTH)
       : "",
+    promptMode,
     updatedAt: sanitizeUpdatedAt(src.updatedAt),
   };
 }

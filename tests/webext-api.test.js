@@ -510,6 +510,46 @@ Deno.test("custom GLSL and LLM credentials stay strictly in storage.local (never
   assert.equal((await loadCustomGenState(localOnlyRoot)).requestId, "req-sleep-local");
 
   assert.equal(sanitizeCustomGenState({ status: "unknown" }).status, "idle");
+
+  const classifying = sanitizeCustomGenState({
+    status: "classifying",
+    requestId: "req-cls",
+    prompt: "Synthwave canyon",
+    promptMode: "scene",
+  });
+  assert.equal(classifying.status, "classifying");
+  assert.equal(classifying.requestId, "req-cls");
+  assert.equal(classifying.promptMode, "scene");
+
+  await saveCustomGenState(
+    { status: "classifying", requestId: "req-cls-1", prompt: "Canyon", promptMode: "scene" },
+    root,
+  );
+  assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).status, "classifying");
+  assert.equal(sessionMem.get(CUSTOM_GEN_STATE_KEY).promptMode, "scene");
+  assert.equal((await loadCustomGenState(root)).status, "classifying");
+  assert.equal((await loadCustomGenState(root)).promptMode, "scene");
+
+  await saveCustomGenState(
+    {
+      status: "classifying",
+      requestId: "req-cls-local",
+      prompt: "Owl",
+      promptMode: "character",
+    },
+    localOnlyRoot,
+  );
+  assert.equal(localOnlyMem.get(CUSTOM_GEN_STATE_KEY).status, "classifying");
+  assert.equal(localOnlyMem.get(CUSTOM_GEN_STATE_KEY).promptMode, "character");
+  assert.equal((await loadCustomGenState(localOnlyRoot)).status, "classifying");
+  assert.equal((await loadCustomGenState(localOnlyRoot)).promptMode, "character");
+
+  for (const badMode of ["basic", "detailed", 123, null, undefined, ""]) {
+    assert.equal(
+      sanitizeCustomGenState({ status: "ready", promptMode: badMode }).promptMode,
+      "",
+    );
+  }
 });
 
 Deno.test("normalizeLlmOriginPattern, hasLlmHostPermission, and requestLlmHostPermission validate URLs and invoke permissions API", async () => {

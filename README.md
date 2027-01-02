@@ -3,7 +3,8 @@
 **Open-source, privacy-first audio-reactive WebGL2 avatars for browser calls.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-v1.0.4-4285F4.svg)](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)
+[![Chrome Web Store](https://img.shields.io/badge/Chrome_Web_Store-v1.0.5-4285F4.svg)](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)
+[![Firefox Add-ons](https://img.shields.io/badge/Firefox_Add--ons-v1.0.2-FF7139.svg)](https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/)
 
 **Shader Avatar** is an open-source (MIT) browser extension (**Shader Avatar: Real-time Video Avatar**) that replaces or augments your webcam in web-based voice and video calls with real-time, audio-reactive **WebGL2 (GLSL ES 3.00)** avatars—no OS virtual camera drivers, no accounts, and no cloud servers. It ships alongside a companion zero-build offline Progressive Web App (PWA) and live sandbox that share the same rendering, audio, camera, and custom-shader engine.
 
@@ -37,8 +38,8 @@ All four modes run inside both the **Shader Avatar** browser extension and the c
 
 The **Shader Avatar: Real-time Video Avatar** Manifest V3 extension (`extension/`) streams any of the four avatar modes directly into outgoing WebRTC video and audio calls:
 
-- **Chrome / Edge / Brave / Arc / Opera / Vivaldi:** **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)** (`v1.0.4`; initial launch December 25, 2026).
-- **Firefox `140+`:** AMO-audited MV3 `.xpi` package (`v1.0.1`) built into `dist/firefox/`.
+- **Chrome / Edge / Brave / Arc / Opera / Vivaldi:** **Live on the [Chrome Web Store](https://chromewebstore.google.com/detail/bhkblfdaedmephdohehdgcbldjmdihak)** (`v1.0.5`; initial launch December 25, 2026).
+- **Firefox `140+`:** **Live on [Firefox Add-ons (AMO)](https://addons.mozilla.org/en-GB/firefox/addon/shader-avatar/)** (`v1.0.2`; AMO-audited MV3 `.xpi` package built into `dist/firefox/`).
 - **Safari `16.4+` / `18+`:** macOS/iOS Web Extension bundle and Xcode project generated in `dist/safari/` and `safari/`.
 
 ### Call Modes, Controls & Permissions
@@ -156,8 +157,8 @@ Requires [Deno](https://deno.com/) (zero external dependencies). Generated build
 
 Individual Deno packaging scripts:
 - `deno run --allow-read --allow-write scripts/build-extension.js` — bundles `extension/page-bridge.js`, syncs `extension/lib/`, and generates icons.
-- `deno run --allow-read --allow-write scripts/package-cws.js` — runs `auditExtensionForCws`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), and outputs `dist/cws/shader-avatar-cws-v1.0.4.zip`.
-- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/` and `dist/firefox/shader-avatar-firefox-v1.0.1.xpi`.
+- `deno run --allow-read --allow-write scripts/package-cws.js` — runs `auditExtensionForCws`, generates the `128×128` store icon (`store/assets/store-icon-128x128.png`), and outputs `dist/cws/shader-avatar-cws-v1.0.5.zip`.
+- `deno run --allow-read --allow-write scripts/build-firefox.js` — runs `auditExtensionForFirefox` and outputs `dist/firefox/web-extension/`, `dist/firefox/shader-avatar-firefox-v1.0.2.xpi`, and the audited AMO source archive `dist/firefox/shader-avatar-firefox-v1.0.2-source.zip`.
 - `deno run --allow-read --allow-write --allow-run scripts/build-safari.js` — generates `dist/safari/web-extension/` and the macOS/iOS Xcode project in `safari/Shader Avatar/` (pass `--no-xcode` to skip `xcrun safari-web-extension-converter`).
 
 GitHub Pages deployment is automated via [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) on push to `main` (or manual `workflow_dispatch`); pull requests build, audit, and test without deploying.

@@ -1,16 +1,25 @@
 import assert from "node:assert/strict";
+import { LIB_FILES, PAGE_BRIDGE_GRAPH } from "../scripts/build-extension.js";
 import {
+  AMO_SOURCE_README_NAME,
+  AMO_SOURCE_REQUIRED_SCRIPTS,
+  AMO_SOURCE_ROOT_FILES,
+  auditAmoSourceEntries,
   auditExtensionForFirefox,
+  buildFirefoxAmoSourceArchive,
+  collectAmoSourceFiles,
   createFirefoxManifest,
   DEFAULT_GECKO_ID,
   FIREFOX_EXTENSION_VERSION,
   FIREFOX_MAX_NAME_LENGTH,
+  generateAmoBuildReadme,
   MIN_FIREFOX_VERSION,
 } from "../scripts/build-firefox.js";
 import { resetLlmRequestPacer } from "../extension/lib/llm/shader-llm-client.js";
 import {
   CHARACTER_REFINEMENT_SYSTEM_PROMPT,
   CHARACTER_SHADER_SYSTEM_PROMPT,
+  PROMPT_CLASSIFICATION_SYSTEM_PROMPT,
   SCENE_REFINEMENT_SYSTEM_PROMPT,
   SCENE_SHADER_SYSTEM_PROMPT,
 } from "../extension/lib/llm/shader-prompt.js";
@@ -53,6 +62,70 @@ function readZipCentralDirectoryNames(zip) {
     offset += 46 + nameLen + extraLen + commentLen;
   }
   return names;
+}
+
+async function readZipEntryBytes(zip, targetName) {
+  const view = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+  let eocdOffset = -1;
+  for (let i = zip.length - 22; i >= Math.max(0, zip.length - 65557); i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  assert.ok(eocdOffset !== -1, "ZIP archive is missing End of Central Directory record");
+
+  const entryCount = view.getUint16(eocdOffset + 10, true);
+  let offset = view.getUint32(eocdOffset + 16, true);
+  const decoder = new TextDecoder();
+
+  for (let i = 0; i < entryCount; i++) {
+    assert.equal(
+      view.getUint32(offset, true),
+      0x02014b50,
+      `Invalid central directory signature at ${offset}`,
+    );
+    const method = view.getUint16(offset + 10, true);
+    const compressedSize = view.getUint32(offset + 20, true);
+    const uncompressedSize = view.getUint32(offset + 24, true);
+    const nameLen = view.getUint16(offset + 28, true);
+    const extraLen = view.getUint16(offset + 30, true);
+    const commentLen = view.getUint16(offset + 32, true);
+    const localHeaderOffset = view.getUint32(offset + 42, true);
+    const name = decoder.decode(zip.subarray(offset + 46, offset + 46 + nameLen));
+
+    if (name === targetName) {
+      assert.equal(
+        view.getUint32(localHeaderOffset, true),
+        0x04034b50,
+        `Invalid local file header signature for ${targetName}`,
+      );
+      const localNameLen = view.getUint16(localHeaderOffset + 26, true);
+      const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
+      const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
+      const payload = zip.subarray(dataStart, dataStart + compressedSize);
+
+      if (method === 0) {
+        assert.equal(payload.length, uncompressedSize, `Size mismatch for stored ${targetName}`);
+        return new Uint8Array(payload);
+      }
+      if (method === 8) {
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        const readPromise = new Response(ds.readable).arrayBuffer();
+        await writer.write(new Uint8Array(payload));
+        await writer.close();
+        const out = new Uint8Array(await readPromise);
+        assert.equal(out.length, uncompressedSize, `Size mismatch for deflated ${targetName}`);
+        return out;
+      }
+      throw new Error(`Unsupported ZIP compression method ${method} for ${targetName}`);
+    }
+
+    offset += 46 + nameLen + extraLen + commentLen;
+  }
+
+  throw new Error(`ZIP entry not found: ${targetName}`);
 }
 
 function makeMockElement(id, tag = "div", ownerDocument = null) {
@@ -777,9 +850,9 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
     short_name: "ShaderAvatar",
     description:
       "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
-    version: "1.0.4",
+    version: "1.0.5",
     action: { default_title: "Shader Avatar" },
-    version_name: "1.0.4",
+    version_name: "1.0.5",
     minimum_chrome_version: "111",
     permissions: ["storage"],
     optional_host_permissions: ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
@@ -808,7 +881,7 @@ Deno.test("createFirefoxManifest transforms CWS manifest for Firefox 140+ withou
   assert.deepEqual(chromeManifest, snapshot, "Input manifest must not be mutated");
   assert.equal(firefox.minimum_chrome_version, undefined);
   assert.equal(firefox.version, FIREFOX_EXTENSION_VERSION);
-  assert.equal(firefox.version, "1.0.1");
+  assert.equal(firefox.version, "1.0.2");
   assert.equal(firefox.version_name, undefined);
   assert.equal(createFirefoxManifest(chromeManifest, { version: "1.2.3" }).version, "1.2.3");
   for (const badVersion of ["", "1.0.0-beta", 100]) {
@@ -1013,9 +1086,9 @@ Deno.test("dist/firefox/ release-manifest, .xpi archive, and JS files pass integ
   const releaseManifest = JSON.parse(
     await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
   );
-  assert.equal(releaseManifest.version, "1.0.1");
+  assert.equal(releaseManifest.version, "1.0.2");
   assert.equal(releaseManifest.geckoId, "shader-avatar@luke-morgan.com");
-  assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.1.xpi");
+  assert.equal(releaseManifest.xpiFile, "dist/firefox/shader-avatar-firefox-v1.0.2.xpi");
   const xpiBytes = await Deno.readFile(new URL(releaseManifest.xpiFile, ROOT));
 
   assert.deepEqual(Array.from(xpiBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
@@ -1389,7 +1462,13 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     const bg = await loadBackgroundHarness({
       fetchImpl: async () => {
         calls++;
-        const text = calls === 1 ? brief : calls === 2 ? "void main() {}" : validGlsl;
+        const text = calls === 1
+          ? "character"
+          : calls === 2
+          ? brief
+          : calls === 3
+          ? "void main() {}"
+          : validGlsl;
         return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
@@ -1404,12 +1483,24 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       });
       assert.equal(gen.handled, true);
       assert.equal(gen.resp.ok, true);
-      assert.equal(calls, 3);
+      assert.equal(gen.resp.promptMode, "character");
+      assert.equal(calls, 4);
       assert.deepEqual(
         collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
-        ["refining", "sleeping", "generating", "repairing", "sleeping", "repairing", "ready"],
+        [
+          "classifying",
+          "sleeping",
+          "refining",
+          "sleeping",
+          "generating",
+          "repairing",
+          "sleeping",
+          "repairing",
+          "ready",
+        ],
       );
       assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "ready");
+      assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.promptMode, "character");
 
       bg.genStateHistory.length = 0;
       const rep = await bg.send({
@@ -1423,7 +1514,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       });
       assert.equal(rep.handled, true);
       assert.equal(rep.resp.ok, true);
-      assert.equal(calls, 4);
+      assert.equal(calls, 5);
       assert.deepEqual(
         collapseAdjacent(bg.genStateHistory.map((s) => s.status)),
         ["repairing", "sleeping", "repairing", "ready"],
@@ -1438,7 +1529,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     }
   }
 
-  // Sad path: cancel during sleeping settles to idle without sending Stage 2
+  // Sad path: cancel during sleeping after Stage 0 settles to idle without sending Stage 1/2
   {
     const fakeNow = 20000;
     let calls = 0;
@@ -1466,7 +1557,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
     const bg = await loadBackgroundHarness({
       fetchImpl: async () => {
         calls++;
-        return new Response(JSON.stringify({ choices: [{ message: { content: brief } }] }), {
+        return new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         });
@@ -1476,7 +1567,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       const genPromise = bg.send({
         type: "GENERATE_CUSTOM_SHADER",
         requestId: "req-sleep-cancel",
-        prompt: "Neon fox",
+        prompt: "Synthwave canyon",
       });
       for (let i = 0; i < 20; i++) {
         if (bg.genStateHistory.some((s) => s.status === "sleeping")) break;
@@ -1494,6 +1585,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
       assert.equal(genRes.resp.code, "ABORTED");
       assert.equal(calls, 1);
       assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
+      assert.equal(bg.genStateHistory.some((s) => s.status === "refining"), false);
       assert.equal(bg.genStateHistory.some((s) => s.status === "generating"), false);
       assert.equal(bg.genStateHistory.some((s) => s.status === "repairing"), false);
     } finally {
@@ -1506,7 +1598,7 @@ Deno.test("background.js persists sleeping between paced requests and settles cl
   }
 });
 
-Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 repairs", async () => {
+Deno.test("background.js infers promptMode via Stage 0, preserves explicit overrides, skips Stage 0 on repair, and cancels during classifying", async () => {
   const validGlsl =
     "#version 300 es\nprecision highp float;\nout vec4 fragColor;\nvoid main(){fragColor=vec4(0.1,0.7,0.9,1.0);}";
   const brief = "Bold cybernetic fox mask or synthwave canyon horizon.";
@@ -1529,7 +1621,7 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
   });
 
   try {
-    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER
+    // 1. Explicit character & scene promptMode on GENERATE_CUSTOM_SHADER still skips Stage 0
     for (
       const [promptMode, expectedStage1, expectedStage2] of [
         ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
@@ -1557,6 +1649,7 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
           promptMode,
         });
         assert.equal(res.resp.ok, true);
+        assert.equal(res.resp.promptMode, promptMode);
         assert.equal(bodies.length, 2);
         assert.equal(bodies[0].messages[0].content, expectedStage1);
         assert.equal(bodies[1].messages[0].content, expectedStage2);
@@ -1565,65 +1658,26 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
       }
     }
 
-    // 2. Omitted promptMode falls back to stored AvatarSettings.custom.promptMode
-    {
-      resetLlmRequestPacer();
-      const bodies = [];
-      const bg = await loadBackgroundHarness({
-        storedSettings: {
-          version: 1,
-          enabled: true,
-          shader: "custom",
-          custom: {
-            prompt: "Synthwave canyon",
-            title: "Synthwave canyon",
-            updatedAt: 1,
-            audioReactive: true,
-            cameraEnabled: true,
-            promptMode: "scene",
-          },
-        },
-        fetchImpl: async (_url, init) => {
-          const body = JSON.parse(String(init?.body ?? "{}"));
-          bodies.push(body);
-          const text = bodies.length === 1 ? brief : validGlsl;
-          return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
-        },
-      });
-      try {
-        const res = await bg.send({
-          type: "GENERATE_CUSTOM_SHADER",
-          requestId: "req-mode-fallback",
-          prompt: "Synthwave canyon",
-        });
-        assert.equal(res.resp.ok, true);
-        assert.equal(bodies.length, 2);
-        assert.equal(bodies[0].messages[0].content, SCENE_REFINEMENT_SYSTEM_PROMPT);
-        assert.equal(bodies[1].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
-      } finally {
-        bg.restore();
-      }
-    }
-
-    // 3. Auto INVALID_GLSL repair retry and REPAIR_CUSTOM_SHADER respect promptMode
+    // 2. Omitted promptMode runs Stage 0 -> Stage 1 -> Stage 2 -> auto-repair retry without re-classifying
     for (
-      const [promptMode, expectedStage1, expectedSystem] of [
-        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
+      const [inferred, expectedStage1, expectedStage2] of [
         ["scene", SCENE_REFINEMENT_SYSTEM_PROMPT, SCENE_SHADER_SYSTEM_PROMPT],
+        ["character", CHARACTER_REFINEMENT_SYSTEM_PROMPT, CHARACTER_SHADER_SYSTEM_PROMPT],
       ]
     ) {
       resetLlmRequestPacer();
       const bodies = [];
-      let callCount = 0;
       const bg = await loadBackgroundHarness({
         fetchImpl: async (_url, init) => {
           const body = JSON.parse(String(init?.body ?? "{}"));
           bodies.push(body);
-          callCount += 1;
-          const text = callCount === 1 ? brief : callCount === 2 ? "void main(){}" : validGlsl;
+          const text = bodies.length === 1
+            ? inferred
+            : bodies.length === 2
+            ? brief
+            : bodies.length === 3
+            ? "void main(){}"
+            : validGlsl;
           return new Response(JSON.stringify({ choices: [{ message: { content: text } }] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
@@ -1633,35 +1687,23 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
       try {
         const res = await bg.send({
           type: "GENERATE_CUSTOM_SHADER",
-          requestId: `req-mode-repair-${promptMode}`,
-          prompt: "Neon fox",
-          promptMode,
+          requestId: `req-infer-${inferred}`,
+          prompt: "Describe avatar",
         });
         assert.equal(res.resp.ok, true);
-        assert.equal(bodies.length, 3);
-        assert.equal(bodies[0].messages[0].content, expectedStage1);
-        assert.equal(bodies[1].messages[0].content, expectedSystem);
-        assert.equal(bodies[2].messages[0].content, expectedSystem);
-
-        bodies.length = 0;
-        const rep = await bg.send({
-          type: "REPAIR_CUSTOM_SHADER",
-          requestId: `req-mode-manual-repair-${promptMode}`,
-          prompt: "Neon fox",
-          promptMode,
-          brokenGlsl: "void main(){}",
-          compilerError: "syntax error",
-          attempt: 1,
-        });
-        assert.equal(rep.resp.ok, true);
-        assert.equal(bodies.length, 1);
-        assert.equal(bodies[0].messages[0].content, expectedSystem);
+        assert.equal(res.resp.promptMode, inferred);
+        assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.promptMode, inferred);
+        assert.equal(bodies.length, 4);
+        assert.equal(bodies[0].messages[0].content, PROMPT_CLASSIFICATION_SYSTEM_PROMPT);
+        assert.equal(bodies[1].messages[0].content, expectedStage1);
+        assert.equal(bodies[2].messages[0].content, expectedStage2);
+        assert.equal(bodies[3].messages[0].content, expectedStage2);
       } finally {
         bg.restore();
       }
     }
 
-    // 4. Omitted promptMode on REPAIR_CUSTOM_SHADER falls back to stored AvatarSettings.custom.promptMode
+    // 3. REPAIR_CUSTOM_SHADER never runs Stage 0 and uses explicit promptMode or stored fallback
     {
       resetLlmRequestPacer();
       const bodies = [];
@@ -1688,7 +1730,21 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
         },
       });
       try {
-        const rep = await bg.send({
+        const repExplicit = await bg.send({
+          type: "REPAIR_CUSTOM_SHADER",
+          requestId: "req-mode-repair-explicit",
+          prompt: "Neon fox",
+          promptMode: "character",
+          brokenGlsl: "void main(){}",
+          compilerError: "syntax error",
+          attempt: 1,
+        });
+        assert.equal(repExplicit.resp.ok, true);
+        assert.equal(bodies.length, 1);
+        assert.equal(bodies[0].messages[0].content, CHARACTER_SHADER_SYSTEM_PROMPT);
+
+        bodies.length = 0;
+        const repFallback = await bg.send({
           type: "REPAIR_CUSTOM_SHADER",
           requestId: "req-mode-repair-fallback",
           prompt: "Synthwave canyon",
@@ -1696,9 +1752,62 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
           compilerError: "syntax error",
           attempt: 1,
         });
-        assert.equal(rep.resp.ok, true);
+        assert.equal(repFallback.resp.ok, true);
         assert.equal(bodies.length, 1);
         assert.equal(bodies[0].messages[0].content, SCENE_SHADER_SYSTEM_PROMPT);
+      } finally {
+        bg.restore();
+      }
+    }
+
+    // 4. CANCEL_CUSTOM_SHADER during classifying aborts cleanly and settles to idle
+    {
+      resetLlmRequestPacer();
+      let calls = 0;
+      const bg = await loadBackgroundHarness({
+        fetchImpl: async (_url, init) => {
+          calls++;
+          const signal = init?.signal;
+          return await new Promise((resolve, reject) => {
+            if (signal?.aborted) {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+              return;
+            }
+            signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            }, { once: true });
+            origSetTimeout(() => {
+              resolve(
+                new Response(JSON.stringify({ choices: [{ message: { content: "scene" } }] }), {
+                  status: 200,
+                }),
+              );
+            }, 5000);
+          });
+        },
+      });
+      try {
+        const genPromise = bg.send({
+          type: "GENERATE_CUSTOM_SHADER",
+          requestId: "req-cls-cancel",
+          prompt: "Synthwave canyon",
+        });
+        for (let i = 0; i < 20; i++) {
+          if (bg.genStateHistory.some((s) => s.status === "classifying") && calls > 0) break;
+          await new Promise((r) => origSetTimeout(r, 0));
+        }
+        assert.ok(bg.genStateHistory.some((s) => s.status === "classifying"));
+        const cancelRes = await bg.send({ type: "CANCEL_CUSTOM_SHADER" });
+        assert.equal(cancelRes.resp.ok, true);
+        const genRes = await genPromise;
+        assert.equal(genRes.resp.ok, false);
+        assert.equal(genRes.resp.code, "ABORTED");
+        assert.equal(calls, 1);
+        assert.equal(bg.sessionMem.get("shaderAvatarCustomGenState")?.status, "idle");
       } finally {
         bg.restore();
       }
@@ -1709,4 +1818,226 @@ Deno.test("background.js routes promptMode across Stage 1, Stage 2, and Stage 3 
     globalThis.setTimeout = origSetTimeout;
     globalThis.clearTimeout = origClearTimeout;
   }
+});
+
+Deno.test("build-extension exports PAGE_BRIDGE_GRAPH and LIB_FILES and auditAmoSourceEntries validates entry lists", () => {
+  assert.ok(Array.isArray(PAGE_BRIDGE_GRAPH) && PAGE_BRIDGE_GRAPH.length > 0);
+  assert.ok(Array.isArray(LIB_FILES) && LIB_FILES.length > 0);
+  assert.ok(PAGE_BRIDGE_GRAPH.includes("src/extension/page-bridge-entry.js"));
+  assert.ok(LIB_FILES.some(([srcRel]) => srcRel === "src/avatar-engine.js"));
+
+  const validEntries = Array.from(
+    new Set([
+      AMO_SOURCE_README_NAME,
+      ...AMO_SOURCE_ROOT_FILES,
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      "extension/manifest.json",
+      ...PAGE_BRIDGE_GRAPH,
+      ...LIB_FILES.map(([srcRel]) => srcRel),
+    ]),
+  ).sort();
+
+  auditAmoSourceEntries(validEntries);
+
+  assert.throws(() => auditAmoSourceEntries([]), /Firefox AMO Source:/);
+  assert.throws(
+    () => auditAmoSourceEntries(/** @type {any} */ (null)),
+    /Firefox AMO Source:/,
+  );
+  assert.throws(
+    () => auditAmoSourceEntries([...validEntries, "README.md"]),
+    /duplicate entry/i,
+  );
+
+  for (
+    const required of [
+      AMO_SOURCE_README_NAME,
+      "deno.json",
+      "LICENSE",
+      "build-extension.sh",
+      "extension/manifest.json",
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      PAGE_BRIDGE_GRAPH[0],
+      LIB_FILES[0][0],
+    ]
+  ) {
+    assert.throws(
+      () => auditAmoSourceEntries(validEntries.filter((name) => name !== required)),
+      /missing required entry/i,
+      `Expected missing "${required}" to fail audit`,
+    );
+  }
+
+  for (
+    const forbidden of [
+      "extension/page-bridge.js",
+      "extension/lib/avatar-engine.js",
+      "extension/icons/icon-128.png",
+      "src/pwa/index.html",
+      "dist/firefox/shader-avatar-firefox-v1.0.2.xpi",
+      "safari/Shader Avatar/Shader Avatar.xcodeproj",
+      "store/STORE_LISTING.md",
+      "tests/firefox-extension.test.js",
+      ".git/config",
+      ".agents/plans/automate-firefox-amo-source-zip.plan.md",
+      "extension/.DS_Store",
+      "src/Thumbs.db",
+      "src/foo.js.map",
+      "../secret",
+      "/etc/passwd",
+      "node_modules/pkg/index.js",
+      "scripts/build-safari.js",
+    ]
+  ) {
+    assert.throws(
+      () => auditAmoSourceEntries([...validEntries, forbidden]),
+      /Firefox AMO Source:/,
+      `Expected forbidden path "${forbidden}" to fail audit`,
+    );
+  }
+});
+
+Deno.test("generateAmoBuildReadme is deterministic and validates inputs", () => {
+  const input = {
+    version: "1.0.2",
+    geckoId: "shader-avatar@luke-morgan.com",
+    minFirefoxVersion: "140.0",
+    denoVersion: "2.9.9",
+    xpiFile: "dist/firefox/shader-avatar-firefox-v1.0.2.xpi",
+    xpiSha256: "abc123def456",
+  };
+  const first = generateAmoBuildReadme(input);
+  const second = generateAmoBuildReadme(input);
+  assert.equal(first, second);
+  assert.ok(first.includes(input.version));
+  assert.ok(first.includes(input.geckoId));
+  assert.ok(first.includes(input.minFirefoxVersion));
+  assert.ok(first.includes(input.denoVersion));
+  assert.match(first, /zero external npm/i);
+  assert.ok(first.includes("deno run --allow-read --allow-write scripts/build-firefox.js"));
+  assert.ok(first.includes(input.xpiFile));
+  assert.ok(first.includes(input.xpiSha256));
+  assert.ok(first.includes("extension/page-bridge.js"));
+  assert.ok(first.includes("extension/lib/"));
+  assert.ok(first.includes("extension/icons/"));
+  assert.equal(first.includes("/Users/"), false);
+
+  for (const badVersion of ["", "1.0-beta", 123]) {
+    assert.throws(
+      () => generateAmoBuildReadme({ ...input, version: /** @type {any} */ (badVersion) }),
+      /Firefox AMO Source: invalid version/,
+    );
+  }
+  for (const badDenoVersion of ["", "   ", 123]) {
+    assert.throws(
+      () => generateAmoBuildReadme({ ...input, denoVersion: /** @type {any} */ (badDenoVersion) }),
+      /Firefox AMO Source: denoVersion/,
+    );
+  }
+});
+
+Deno.test("collectAmoSourceFiles returns sorted clean repo sources and rejects missing required files", async () => {
+  const files = await collectAmoSourceFiles();
+  assert.deepEqual(files, [...files].sort());
+  assert.equal(files.includes("README.md"), false);
+
+  for (
+    const required of [
+      "extension/manifest.json",
+      "deno.json",
+      "LICENSE",
+      "build-extension.sh",
+      ...AMO_SOURCE_REQUIRED_SCRIPTS,
+      ...PAGE_BRIDGE_GRAPH,
+      ...LIB_FILES.map(([srcRel]) => srcRel),
+    ]
+  ) {
+    assert.ok(files.includes(required), `collectAmoSourceFiles missing ${required}`);
+  }
+
+  for (const file of files) {
+    assert.notEqual(file, "extension/page-bridge.js");
+    assert.equal(file.startsWith("extension/lib/"), false);
+    assert.equal(file.startsWith("extension/icons/"), false);
+    assert.equal(file.startsWith("src/pwa/"), false);
+    assert.equal(
+      file.split("/").some((seg) => seg.startsWith(".")),
+      false,
+      `Unexpected hidden path collected: ${file}`,
+    );
+  }
+
+  await assert.rejects(
+    () => collectAmoSourceFiles(new URL("scripts/", ROOT)),
+    /Firefox AMO Source:/,
+  );
+});
+
+Deno.test("dist/firefox/ source ZIP and release-manifest.json pass integrity, audit, and determinism checks", async () => {
+  const releaseManifest = JSON.parse(
+    await Deno.readTextFile(new URL("dist/firefox/release-manifest.json", ROOT)),
+  );
+  assert.equal(typeof releaseManifest.denoVersion, "string");
+  assert.ok(releaseManifest.denoVersion.length > 0);
+  assert.equal(
+    releaseManifest.sourceZipFile,
+    "dist/firefox/shader-avatar-firefox-v1.0.2-source.zip",
+  );
+  assert.ok(Number.isInteger(releaseManifest.sourceZipSizeBytes));
+  assert.match(releaseManifest.sourceZipSha256, /^[0-9a-f]{64}$/);
+  assert.ok(Array.isArray(releaseManifest.sourceEntries));
+  assert.equal(releaseManifest.sourceEntryCount, releaseManifest.sourceEntries.length);
+
+  const sourceZipBytes = await Deno.readFile(new URL(releaseManifest.sourceZipFile, ROOT));
+  assert.deepEqual(Array.from(sourceZipBytes.slice(0, 4)), [0x50, 0x4b, 0x03, 0x04]);
+  assert.equal(sourceZipBytes.length, releaseManifest.sourceZipSizeBytes);
+  assert.equal(await sha256Hex(sourceZipBytes), releaseManifest.sourceZipSha256);
+
+  const zipNames = readZipCentralDirectoryNames(sourceZipBytes);
+  assert.equal(zipNames.length, releaseManifest.sourceEntryCount);
+  auditAmoSourceEntries(zipNames);
+
+  for (const entry of releaseManifest.sourceEntries) {
+    if (entry.path === AMO_SOURCE_README_NAME) {
+      const readmeBytes = await readZipEntryBytes(sourceZipBytes, AMO_SOURCE_README_NAME);
+      assert.equal(readmeBytes.length, entry.sizeBytes);
+      assert.equal(await sha256Hex(readmeBytes), entry.sha256);
+      const readmeText = new TextDecoder().decode(readmeBytes);
+      assert.ok(
+        readmeText.includes("deno run --allow-read --allow-write scripts/build-firefox.js"),
+      );
+      assert.ok(readmeText.includes(releaseManifest.denoVersion));
+      assert.ok(readmeText.includes(releaseManifest.xpiSha256));
+    } else {
+      const diskBytes = await Deno.readFile(new URL(entry.path, ROOT));
+      assert.equal(diskBytes.length, entry.sizeBytes, `Size mismatch for ${entry.path}`);
+      assert.equal(await sha256Hex(diskBytes), entry.sha256, `SHA-256 mismatch for ${entry.path}`);
+    }
+  }
+
+  const archiveOpts = {
+    version: releaseManifest.version,
+    geckoId: releaseManifest.geckoId,
+    minFirefoxVersion: releaseManifest.minFirefoxVersion,
+    xpiFile: releaseManifest.xpiFile,
+    xpiSha256: releaseManifest.xpiSha256,
+    denoVersion: releaseManifest.denoVersion,
+  };
+  const first = await buildFirefoxAmoSourceArchive(archiveOpts);
+  const second = await buildFirefoxAmoSourceArchive(archiveOpts);
+  assert.equal(first.sourceZipSha256, second.sourceZipSha256);
+  assert.equal(first.sourceZipBytes.length, second.sourceZipBytes.length);
+  assert.equal(first.sourceZipSha256, releaseManifest.sourceZipSha256);
+});
+
+Deno.test("CLI help and publishing docs reference the automated Firefox AMO source ZIP", async () => {
+  const publishing = await Deno.readTextFile(new URL("PUBLISHING.md", ROOT));
+  assert.ok(publishing.includes("shader-avatar-firefox-v1.0.2-source.zip"));
+  assert.ok(publishing.includes("dist/firefox/shader-avatar-firefox-v1.0.2-source.zip"));
+
+  const buildExtSh = await Deno.readTextFile(new URL("build-extension.sh", ROOT));
+  assert.match(buildExtSh, /firefox\s+.*source ZIP/i);
+
+  const readme = await Deno.readTextFile(new URL("README.md", ROOT));
+  assert.ok(readme.includes("dist/firefox/shader-avatar-firefox-v1.0.2-source.zip"));
 });

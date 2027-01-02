@@ -4,8 +4,11 @@ import {
   AVATAR_SHADER_META,
   CAMERA_PREP_FRAGMENT_SHADER,
   COMPOSITE_FRAGMENT_SHADER,
+  DEFAULT_CUSTOM_CAMERA,
   DEFAULT_CUSTOM_FRAGMENT_SHADER,
   DEFAULT_HORIZON_CAMERA,
+  DEFAULT_SINGULARITY_CAMERA,
+  DEFAULT_VOICE_CAMERA,
   HORIZON_FRAGMENT_SHADER,
   SINGULARITY_FRAGMENT_SHADER,
   VERTEX_SHADER,
@@ -396,7 +399,7 @@ Deno.test("CAMERA_PREP_FRAGMENT_SHADER has valid GLSL ES 3.00 structure and requ
 
 Deno.test("Sonic Horizon shader metadata and camera defaults are exported from single source of truth", () => {
   assert.deepEqual(AVATAR_SHADER_IDS, ["voice", "singularity", "horizon", "custom"]);
-  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 1.55 });
+  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 3.6 });
   assert.equal(Object.isFrozen(DEFAULT_HORIZON_CAMERA), true);
 
   const meta = AVATAR_SHADER_META.horizon;
@@ -441,9 +444,10 @@ Deno.test("index.html removes inline fs-horizon script and delegates shader comp
   );
 });
 
-Deno.test("index.html wires applyPwaStage with sleeping and repairing guards on generate and repair", () => {
+Deno.test("index.html wires applyPwaStage with classifying, sleeping, and repairing guards on generate and repair", () => {
   const js = extractModuleScript(html);
   assert.match(js, /function\s+applyPwaStage\s*\(\s*stage\s*\)/);
+  assert.match(js, /current\.status\s*===\s*["']classifying["']/);
   assert.match(js, /current\.status\s*===\s*["']sleeping["']/);
   assert.match(js, /current\.status\s*===\s*["']repairing["']/);
   assert.match(
@@ -458,17 +462,18 @@ Deno.test("index.html wires applyPwaStage with sleeping and repairing guards on 
   );
 });
 
-Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves it on activation, and syncs profile export/import", () => {
+Deno.test("index.html omits manual promptModeEl, triggers automatic inference on generate, forwards promptMode on repair, and saves promptMode for profile export/import", () => {
   const js = extractModuleScript(html);
-  assert.match(
-    js,
-    /promptModeEl:\s*document\.getElementById\("custom-prompt-mode"\)/,
-    "index.html must bind #custom-prompt-mode to createCustomShaderPanel",
-  );
-  assert.match(
-    js,
-    /llmRunner\.generate\(\{[\s\S]*?promptMode/,
-    "index.html must forward promptMode to llmRunner.generate",
+  assert.equal(html.includes('id="custom-prompt-mode"'), false);
+  assert.equal(js.includes("promptModeEl"), false);
+  assert.equal(js.includes("setPromptMode"), false);
+  assert.equal(js.includes("onPromptModeChange"), false);
+  const genCall = js.match(/llmRunner\.generate\(\{[\s\S]*?\}\)/);
+  assert.ok(genCall, "Expected llmRunner.generate call");
+  assert.equal(
+    /\bpromptMode\b/.test(genCall[0]),
+    false,
+    "llmRunner.generate must omit promptMode to trigger Stage 0 inference",
   );
   assert.match(
     js,
@@ -477,8 +482,8 @@ Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves 
   );
   assert.match(
     js,
-    /customMeta\s*=\s*\{\s*\.\.\.customMeta,\s*prompt,\s*title,\s*updatedAt\s*\}/,
-    "onShaderActivated must preserve customMeta.promptMode",
+    /onShaderActivated:[\s\S]*?promptMode[\s\S]*?customMeta\s*=\s*\{[\s\S]*?promptMode/,
+    "onShaderActivated must save inferred promptMode into customMeta",
   );
   assert.match(
     js,
@@ -490,9 +495,18 @@ Deno.test("index.html binds custom promptModeEl, forwards promptMode, preserves 
     /applyImportedSettings[\s\S]*?customMeta\s*=\s*\{[\s\S]*?promptMode:\s*next\.custom\.promptMode/,
     "applyImportedSettings must restore customMeta.promptMode",
   );
-  assert.match(
-    js,
-    /customPanel\?\.setPromptMode\(next\.custom\.promptMode\)/,
-    "applyImportedSettings must sync customPanel promptMode",
-  );
+});
+
+Deno.test("all default camera constants are frozen and built-in shaders start maximally zoomed out", () => {
+  assert.deepEqual(DEFAULT_VOICE_CAMERA, { yaw: 0.0, pitch: 0.08, distance: 5.6 });
+  assert.equal(Object.isFrozen(DEFAULT_VOICE_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_SINGULARITY_CAMERA, { yaw: 0.0, pitch: 0.21, distance: 15.0 });
+  assert.equal(Object.isFrozen(DEFAULT_SINGULARITY_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_HORIZON_CAMERA, { x: 0, y: 0, altitude: 3.6 });
+  assert.equal(Object.isFrozen(DEFAULT_HORIZON_CAMERA), true);
+
+  assert.deepEqual(DEFAULT_CUSTOM_CAMERA, { yaw: 0.0, pitch: 0.12, distance: 3.6 });
+  assert.equal(Object.isFrozen(DEFAULT_CUSTOM_CAMERA), true);
 });

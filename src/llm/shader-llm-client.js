@@ -1,8 +1,10 @@
 import {
+  buildClassificationMessages,
   buildGenerationMessages,
   buildRefinementMessages,
   buildRepairMessages,
   DEFAULT_GENERATION_PROMPT_MODE,
+  parseInferredPromptMode,
   sanitizeGenerationPromptMode,
   sanitizePromptDescription,
   sanitizeRefinedPrompt,
@@ -116,12 +118,33 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  */
 
 /**
+ * Parameters for {@link classifyAvatarPromptMode}.
+ * @typedef {Object} ClassifyPromptModeParams
+ * @property {unknown} config - Raw or sanitized LLM provider configuration.
+ * @property {string} prompt - User avatar description to classify.
+ * @property {((stage: "classifying" | "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
+ * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
+ * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
+ * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
+ * @property {LlmSessionUsageTracker} [usageTracker] - Optional usage tracker override.
+ * @property {LlmRequestPacer} [requestPacer] - Optional inter-request pacer override.
+ */
+
+/**
+ * Result returned by {@link classifyAvatarPromptMode}.
+ * @typedef {
+ *   | { ok: true, promptMode: import("./shader-prompt.js").GenerationPromptMode, rawText: string }
+ *   | { ok: false, code: string, error: string, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
+ * } ClassifyPromptModeResult
+ */
+
+/**
  * Parameters for {@link refineShaderPrompt}.
  * @typedef {Object} RefineShaderPromptParams
  * @property {unknown} config - Raw or sanitized LLM provider configuration.
  * @property {string} prompt - User avatar description to refine.
  * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - Prompt mode (`"character"` or `"scene"`) applied to Stage 1 refinement.
- * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
+ * @property {((stage: "classifying" | "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
@@ -145,8 +168,8 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
  * @property {ShaderRepairContext | null} [repairContext=null] - Optional error context for repair mode.
  * @property {string} [refinedPrompt=""] - Optional pre-refined brief forwarded into repair mode.
  * @property {boolean} [skipRefinement=false] - Skip Stage 1 prompt refinement when true.
- * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - Prompt mode (`"character"` or `"scene"`) applied to Stage 1 refinement, Stage 2 generation, and Stage 3 repair.
- * @property {((stage: "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
+ * @property {import("./shader-prompt.js").GenerationPromptMode} [promptMode] - Prompt mode (`"character"` or `"scene"`); omitted values trigger Stage 0 inference.
+ * @property {((stage: "classifying" | "refining" | "sleeping" | "generating" | "repairing") => void) | null} [onStageChange=null] - Optional stage transition callback.
  * @property {AbortSignal | null} [signal=null] - Optional cancellation signal.
  * @property {typeof fetch} [fetchFn=globalThis.fetch] - Fetch implementation override for testing.
  * @property {number} [timeoutMs=45000] - Request timeout in milliseconds.
@@ -157,8 +180,8 @@ import { extractGlslFromResponse, validateCustomGlsl } from "../shaders/custom-s
 /**
  * Result returned by {@link generateShader}.
  * @typedef {
- *   | { ok: true, glsl: string, rawText: string, refinedPrompt: string }
- *   | { ok: false, code: string, error: string, rawGlsl?: string, refinedPrompt?: string, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
+ *   | { ok: true, glsl: string, rawText: string, refinedPrompt: string, promptMode: import("./shader-prompt.js").GenerationPromptMode }
+ *   | { ok: false, code: string, error: string, rawGlsl?: string, refinedPrompt?: string, promptMode?: import("./shader-prompt.js").GenerationPromptMode, limitReached?: boolean, retryAfterSeconds?: number | null, provider?: LlmProviderId, model?: string }
  * } GenerateShaderResult
  */
 
@@ -1121,6 +1144,63 @@ async function executeLlmRequest({
 }
 
 /**
+ * Classifies a user avatar description as `"character"` or `"scene"` via Stage 0 LLM inference.
+ *
+ * @param {ClassifyPromptModeParams} params
+ * @returns {Promise<ClassifyPromptModeResult>}
+ */
+export async function classifyAvatarPromptMode({
+  config,
+  prompt,
+  onStageChange = null,
+  signal = null,
+  fetchFn = globalThis.fetch,
+  timeoutMs = 45000,
+  usageTracker = defaultSessionUsageTracker,
+  requestPacer = defaultRequestPacer,
+}) {
+  const safePrompt = sanitizePromptDescription(prompt);
+  if (!safePrompt) {
+    return {
+      ok: false,
+      code: "CONFIG_ERROR",
+      error: "Please enter a description for your avatar.",
+    };
+  }
+
+  const isGemini = sanitizeLlmConfig(config).provider === "gemini";
+  const response = await executeLlmRequest({
+    config,
+    messages: buildClassificationMessages(safePrompt),
+    signal,
+    fetchFn,
+    timeoutMs,
+    maxTokens: isGemini ? 256 : 64,
+    temperature: 0.1,
+    thinkingLevel: isGemini ? "LOW" : undefined,
+    usageTracker,
+    requestPacer,
+    onWaitStart: () => onStageChange?.("sleeping"),
+    onRequestStart: () => onStageChange?.("classifying"),
+  });
+
+  if (!response.ok) {
+    return response;
+  }
+
+  const promptMode = parseInferredPromptMode(response.rawText);
+  if (!promptMode) {
+    return {
+      ok: false,
+      code: "INVALID_PROMPT_MODE",
+      error: "Could not infer character or scene mode from LLM response.",
+    };
+  }
+
+  return { ok: true, promptMode, rawText: response.rawText };
+}
+
+/**
  * Refines a user avatar description into a plain-text, GLSL-achievable art-direction brief.
  *
  * @param {RefineShaderPromptParams} params
@@ -1191,7 +1271,7 @@ export async function generateShader({
   repairContext = null,
   refinedPrompt = "",
   skipRefinement = false,
-  promptMode = DEFAULT_GENERATION_PROMPT_MODE,
+  promptMode = undefined,
   onStageChange = null,
   signal = null,
   fetchFn = globalThis.fetch,
@@ -1208,14 +1288,42 @@ export async function generateShader({
     };
   }
 
-  const safePromptMode = sanitizeGenerationPromptMode(promptMode);
+  let effectivePromptMode = sanitizeGenerationPromptMode(promptMode);
+  if (!repairContext && promptMode === undefined) {
+    const classifyRes = await classifyAvatarPromptMode({
+      config,
+      prompt: safePrompt,
+      onStageChange,
+      signal,
+      fetchFn,
+      timeoutMs,
+      usageTracker,
+      requestPacer,
+    });
+
+    if (signal?.aborted) {
+      return { ok: false, code: "ABORTED", error: "Generation cancelled." };
+    }
+
+    if (classifyRes.ok) {
+      effectivePromptMode = classifyRes.promptMode;
+    } else if (
+      classifyRes.code === "EMPTY_RESPONSE" ||
+      classifyRes.code === "INVALID_PROMPT_MODE"
+    ) {
+      effectivePromptMode = DEFAULT_GENERATION_PROMPT_MODE;
+    } else {
+      return classifyRes;
+    }
+  }
+
   let effectiveRefinedPrompt = sanitizeRefinedPrompt(refinedPrompt);
 
   if (!repairContext && !skipRefinement) {
     const refineRes = await refineShaderPrompt({
       config,
       prompt: safePrompt,
-      promptMode: safePromptMode,
+      promptMode: effectivePromptMode,
       onStageChange,
       signal,
       fetchFn,
@@ -1247,10 +1355,10 @@ export async function generateShader({
       compilerError: repairContext.compilerError,
       attempt: repairContext.attempt ?? 1,
       refinedDescription: effectiveRefinedPrompt,
-      promptMode: safePromptMode,
+      promptMode: effectivePromptMode,
     })
     : buildGenerationMessages(safePrompt, effectiveRefinedPrompt, {
-      promptMode: safePromptMode,
+      promptMode: effectivePromptMode,
     });
 
   const isGemini = sanitizeLlmConfig(config).provider === "gemini";
@@ -1280,6 +1388,7 @@ export async function generateShader({
       error: check.error,
       rawGlsl: extractGlslFromResponse(response.rawText),
       refinedPrompt: effectiveRefinedPrompt,
+      promptMode: effectivePromptMode,
     };
   }
 
@@ -1288,6 +1397,7 @@ export async function generateShader({
     glsl: check.glsl,
     rawText: response.rawText,
     refinedPrompt: effectiveRefinedPrompt,
+    promptMode: effectivePromptMode,
   };
 }
 

@@ -31,8 +31,8 @@ Deno.test("createSafariManifest strips Chrome-only keys and adds Safari 16.4+ se
     short_name: "ShaderAvatar",
     description:
       "Audio-reactive shader avatars for Google Meet, Zoom, Slack, Microsoft Teams, and all WebRTC-compatible calls (100% local WebGL2).",
-    version: "1.0.4",
-    version_name: "1.0.4",
+    version: "1.0.5",
+    version_name: "1.0.5",
     minimum_chrome_version: "111",
     action: { default_title: "Shader Avatar" },
     icons: { "16": "icons/icon-16.png", "128": "icons/icon-128.png" },

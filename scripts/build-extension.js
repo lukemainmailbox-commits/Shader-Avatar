@@ -4,7 +4,7 @@ const ROOT_URL = new URL("../", import.meta.url);
  * Ordered module dependency graph for `extension/page-bridge.js`.
  * @type {readonly string[]}
  */
-const PAGE_BRIDGE_GRAPH = [
+export const PAGE_BRIDGE_GRAPH = [
   "src/audio-analysis.js",
   "src/audio-gpu.js",
   "src/camera-gpu.js",
@@ -21,7 +21,7 @@ const PAGE_BRIDGE_GRAPH = [
  * ES modules copied into `extension/lib/` for `popup.js` and `background.js`.
  * @type {readonly [string, string][]}
  */
-const LIB_FILES = [
+export const LIB_FILES = [
   ["src/audio-analysis.js", "extension/lib/audio-analysis.js"],
   ["src/audio-capture.js", "extension/lib/audio-capture.js"],
   ["src/audio-gpu.js", "extension/lib/audio-gpu.js"],
